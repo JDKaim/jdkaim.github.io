@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fetchBoxScores, fetchLeague, fetchPlayerPool, fetchProSchedule, fetchRosters, fetchScoreboard, type EspnConfig } from './espn.js';
-import { parsePro, parseScoreboard, parseTeams, teamBox, type Ctx, type ProTeam } from './model.js';
+import { parsePro, parseScoreboard, parseLines, parseTeams, teamBox, type Ctx, type ProTeam } from './model.js';
 import { buildWeekPlan } from './plan.js';
 import { computeSeason, type SeasonInfo } from './season.js';
 import { runSimulation } from './worker.js';
@@ -15,11 +15,12 @@ export interface Store {
   /** Packed per-run outcomes for the what-if page (see SimOutput.scenario). */
   scenario?: { ids: number[]; period: number; data: string; toilet: string } | null;
   boxCache: Map<string, any[]>; // `${mp}:${sp}` -> schedule entries (completed scoring periods only)
+  lines: Map<number, { at: number; map: Map<number, number> }>; // scoring period -> NFL team -> implied points
 }
 
 export function makeStore(dataDir: string): Store {
   mkdirSync(dataDir, { recursive: true });
-  return { dataDir, boxCache: new Map() };
+  return { dataDir, boxCache: new Map(), lines: new Map() };
 }
 
 export async function getPro(cfg: EspnConfig, store: Store) {
@@ -34,9 +35,9 @@ async function getSeason(cfg: EspnConfig, store: Store, pro: Map<number, ProTeam
   if (!store.season || Date.now() - store.season.at > 12 * 3600_000) {
     try {
       const pool = await fetchPlayerPool(cfg, csp);
-      store.season = { at: Date.now(), info: computeSeason(pool, pro, csp - 1) };
+      store.season = { at: Date.now(), info: computeSeason(pool, pro, csp - 1, cfg.season) };
     } catch {
-      store.season ??= { at: 0, info: { vol: new Map(), defense: new Map() } };
+      store.season ??= { at: 0, info: { vol: new Map(), defense: new Map(), replacement: new Map() } };
     }
   }
   return store.season.info;
@@ -91,12 +92,26 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
   const periods = { qf: FIRST_PLAYOFF_PERIOD, sf: FIRST_PLAYOFF_PERIOD + 1, final: FIRST_PLAYOFF_PERIOD + 2 };
 
   let live = new Map();
+  const lines = new Map<number, Map<number, number>>();
   try {
-    if (csp <= finalSp) live = parseScoreboard(await fetchScoreboard(cfg, csp));
+    if (csp <= finalSp) {
+      const sb = await fetchScoreboard(cfg, csp);
+      live = parseScoreboard(sb);
+      lines.set(csp, parseLines(sb));
+    }
   } catch (e) {
     notes.push('Live NFL clock unavailable; using kickoff times.');
   }
-  const ctx: Ctx = { season: cfg.season, pro, live, now: Date.now() };
+  // Betting lines for later weeks, once sportsbooks post them (refreshed hourly).
+  for (let sp = csp + 1; sp <= finalSp; sp++) {
+    const hit = store.lines.get(sp);
+    if (!hit || Date.now() - hit.at > 3600_000) {
+      try { store.lines.set(sp, { at: Date.now(), map: parseLines(await fetchScoreboard(cfg, sp)) }); } catch { /* keep what we had */ }
+    }
+    const m = store.lines.get(sp)?.map;
+    if (m?.size) lines.set(sp, m);
+  }
+  const ctx: Ctx = { season: cfg.season, pro, live, now: Date.now(), lines };
   const teams = parseTeams(league);
   const rosterRaw = await fetchRosters(cfg, Math.min(csp, finalSp));
   const rosterEntries = new Map<number, any[]>(rosterRaw.teams.map((t: any) => [t.id, t.roster?.entries ?? []]));

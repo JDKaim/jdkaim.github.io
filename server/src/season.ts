@@ -9,14 +9,17 @@ export interface SeasonInfo {
   vol: Map<number, number>;
   /** Points allowed to a position by a defense relative to league average, keyed `${proTeamId}:${pos}`. */
   defense: Map<string, number>;
+  /** Replacement level by position: what the third-best free agent has averaged lately. */
+  replacement: Map<string, number>;
 }
 
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
 const variance = (xs: number[]) => { const m = mean(xs); return xs.reduce((s, x) => s + (x - m) ** 2, 0) / xs.length; };
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
-export function computeSeason(pool: any, pro: Map<number, ProTeam>, lastWeek: number): SeasonInfo {
+export function computeSeason(pool: any, pro: Map<number, ProTeam>, lastWeek: number, season: number): SeasonInfo {
   const vol = new Map<number, number>();
+  const faByPos = new Map<string, number[]>();
   const zByPos = new Map<string, number[][]>();
   const opp = (team: number, week: number) => {
     const g = pro.get(team)?.games[week]?.[0];
@@ -32,7 +35,12 @@ export function computeSeason(pool: any, pro: Map<number, ProTeam>, lastWeek: nu
     if (!pos) continue;
     const weekly = new Map<number, number>();
     for (const s of p.stats ?? []) {
-      if (s.statSourceId === 0 && s.statSplitTypeId === 1 && s.scoringPeriodId >= 1 && s.scoringPeriodId <= lastWeek) weekly.set(s.scoringPeriodId, s.appliedTotal);
+      if (s.statSourceId === 0 && s.statSplitTypeId === 1 && s.seasonId === season && s.scoringPeriodId >= 1 && s.scoringPeriodId <= lastWeek) weekly.set(s.scoringPeriodId, s.appliedTotal);
+    }
+    const last = [...weekly].filter(([w]) => w > lastWeek - 4).map(([, v]) => v);
+    if (e.onTeamId === 0 && last.length >= 2) {
+      if (!faByPos.has(pos)) faByPos.set(pos, []);
+      faByPos.get(pos)!.push(mean(last));
     }
     for (const [w, pts] of weekly) {
       const d = opp(p.proTeamId, w);
@@ -78,5 +86,6 @@ export function computeSeason(pool: any, pro: Map<number, ProTeam>, lastWeek: nu
     const raw = mean([...weeks.values()]) / avg;
     defense.set(key, clamp(1 + (raw - 1) * (n / (n + 8)), 0.8, 1.2));
   }
-  return { vol, defense };
+  const replacement = new Map([...faByPos].map(([pos, xs]) => [pos, xs.sort((a, b) => b - a)[Math.min(2, xs.length - 1)]]));
+  return { vol, defense, replacement };
 }

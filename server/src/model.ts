@@ -48,6 +48,22 @@ export function parseScoreboard(raw: any): Map<number, LiveGame> {
   return out;
 }
 
+/** Implied team totals from the scoreboard's betting lines: total/2 minus or plus half the home spread. */
+export function parseLines(raw: any): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const ev of raw?.events ?? []) {
+    const c = ev.competitions?.[0];
+    const o = c?.odds?.[0];
+    const total = Number(o?.overUnder), spread = Number(o?.spread);
+    if (!c || !Number.isFinite(total) || !Number.isFinite(spread) || total <= 0) continue;
+    for (const t of c.competitors ?? []) {
+      const home = t.homeAway === 'home';
+      out.set(Number(t.team?.id ?? t.id), home ? (total - spread) / 2 : (total + spread) / 2);
+    }
+  }
+  return out;
+}
+
 // ---------- Teams ----------
 
 export function parseTeams(league: any): Team[] {
@@ -93,6 +109,8 @@ export interface Ctx {
   pro: Map<number, ProTeam>;
   live: Map<number, LiveGame>;
   now: number;
+  /** Sportsbook implied points per NFL team, by scoring period (empty until lines are posted). */
+  lines?: Map<number, Map<number, number>>;
 }
 
 function gameFor(ctx: Ctx, proTeamId: number, sp: number) {

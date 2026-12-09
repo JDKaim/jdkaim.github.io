@@ -21,7 +21,7 @@ type Row = { week: number; p: number; pIndep: p; pNormal: number; won: number };
 type p = number;
 const rows: Row[] = [];
 for (let w = 1; w <= LAST; w++) {
-  const season = computeSeason(pool, pro, w - 1);
+  const season = computeSeason(pool, pro, w - 1, cfg.season);
   const entries = await getBoxEntries(cfg, store, w, w, true);
   const byTeam = new Map<number, any[]>();
   for (const m of entries) for (const side of [m.home, m.away]) if (side) byTeam.set(side.teamId, side.rosterForCurrentScoringPeriod?.entries ?? []);

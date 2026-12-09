@@ -64,6 +64,14 @@ export function simulate(plan: SimPlan): SimOutput {
   const pairs = new Map<string, PairAcc>();
 
   const compiled = plan.weeks.map(compileWeek);
+  // Run-wide availability draws, one per real player, shared by every week.
+  const gIndex = new Map<number, number>();
+  plan.weeks.forEach((wk, k) => wk.players.forEach((p, i) => {
+    if (p.id < 0) return;
+    if (!gIndex.has(p.id)) gIndex.set(p.id, gIndex.size);
+    compiled[k].gidx[i] = gIndex.get(p.id)!;
+  }));
+  const availU = new Float64Array(gIndex.size);
   const weekScores = new Map<number, Map<number, number>>(compiled.map((w) => [w.sp, new Map()]));
   const meanPeriods = [periods.qf, periods.sf, periods.final].filter((mp) => mp >= plan.currentPeriod);
   // Per-run score table: scoreTab.get(mp)[teamIndex].
@@ -87,7 +95,8 @@ export function simulate(plan: SimPlan): SimOutput {
   const scenarioToilet = scenarioOk ? new Uint8Array(runs) : null;
 
   for (let r = 0; r < runs; r++) {
-    for (const w of compiled) sampleWeek(w, rng, weekScores.get(w.sp)!, w === cur ? chosen : undefined);
+    for (let g = 0; g < availU.length; g++) availU[g] = rng.uniform();
+    for (const w of compiled) sampleWeek(w, rng, weekScores.get(w.sp)!, w === cur ? chosen : undefined, availU);
     for (const mp of allMps) {
       const tab = scoreTab.get(mp)!, fx = fixedPart.get(mp)!, sps = liveSps.get(mp)!;
       for (let i = 0; i < n; i++) {
@@ -277,6 +286,7 @@ export function simulate(plan: SimPlan): SimOutput {
         const impact = (playoff ? raw : -raw) * ((boomN[i] + bustN[i]) / runs);
         if (Math.abs(impact) < 0.005) continue;
         const p = curPlan.players[i];
+        if (p.id < 0) continue; // free-agent fill-in
         entries.push({ playerId: p.id, name: p.name ?? '', pos: p.pos, nfl: p.nfl ?? '', fantasyTeamId: p.team ?? 0, impact: Math.round(impact * 1000) / 1000 });
       }
       if (playoff && champ[t] === 0) continue;

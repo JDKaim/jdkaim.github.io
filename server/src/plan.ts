@@ -28,9 +28,23 @@ export interface PlanOptions {
   fixedLineups?: boolean;
 }
 
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+const FILL_POS: SimPlayer['pos'][] = ['QB', 'RB', 'WR', 'TE', 'K', 'D/ST'];
+
 export function buildWeekPlan(o: PlanOptions): WeekPlan {
   const { sp, csp, ctx, season } = o;
   const weeksAhead = sp - csp;
+  // Betting lines: how many points sportsbooks expect each NFL team to score, relative to the week's average.
+  const lines = o.fixedLineups ? undefined : ctx.lines?.get(sp);
+  const avgImplied = lines?.size ? [...lines.values()].reduce((a, b) => a + b, 0) / lines.size : 0;
+  /** Scales a projection by the game's expected scoring. ESPN's weekly numbers already lean on the lines, so they get a lighter touch. */
+  const lineFactor = (pos: string, own: number, opp: number | null, light: boolean) => {
+    if (!lines || !avgImplied) return 1;
+    const ref = pos === 'D/ST' ? (opp != null ? lines.get(opp) : undefined) : lines.get(own);
+    if (ref == null) return 1;
+    const ratio = pos === 'D/ST' ? avgImplied / ref : ref / avgImplied;
+    return clamp(Math.pow(ratio, light ? 0.35 : 0.7), 0.85, 1.15);
+  };
   const players: SimPlayer[] = [];
   const meta: { team: number; nflGame: number | null; proTeam: number }[] = [];
   const teams: Record<number, TeamWeekPlan> = {};
@@ -49,7 +63,15 @@ export function buildWeekPlan(o: PlanOptions): WeekPlan {
       const game = pt?.games[sp]?.[0] ?? null;
       const oppId = game ? (game.home === p.proTeamId ? game.away : game.home) : null;
       const weekProj = statFor(p, 1, sp)?.appliedTotal;
-      let proj = weekProj ?? restOfSeasonAvg(p, ctx.season) * (oppId != null ? season.defense.get(`${oppId}:${pos}`) ?? 1 : 1);
+      let proj: number;
+      if (weekProj != null) proj = weekProj * lineFactor(pos, p.proTeamId, oppId, true);
+      else {
+        // No weekly projection yet: ESPN's rest-of-season average (which already tracks role changes and injuries;
+        // raw recent scoring was tested and rejected because injury exits drag it down), adjusted for the opponent
+        // and the betting line.
+        const usage = restOfSeasonAvg(p, ctx.season);
+        proj = usage * (oppId != null ? season.defense.get(`${oppId}:${pos}`) ?? 1 : 1) * lineFactor(pos, p.proTeamId, oppId, false);
+      }
       if (!game) proj = 0;
       const k = season.vol.get(p.id) ?? 1;
       const isStarter = SLOT_OF[e.lineupSlotId] != null;
@@ -90,6 +112,17 @@ export function buildWeekPlan(o: PlanOptions): WeekPlan {
     // later weeks are set by projection.
     const byProj = (a: { proj: number }, b: { proj: number }) => b.proj - a.proj;
     const candidates = sp === csp ? [...starters.sort(byProj), ...bench.sort(byProj)] : [...starters, ...bench].sort(byProj);
+    // Last resort for a slot nobody on the roster can fill (byes, injuries): a free-agent pickup at replacement level.
+    if (!o.fixedLineups && open.length) {
+      for (const pos of FILL_POS) {
+        const proj = season.replacement.get(pos);
+        if (!proj || proj <= 0) continue;
+        const i = players.length;
+        players.push({ id: -(teamId * 10 + FILL_POS.indexOf(pos) + 1), pos, name: 'Free-agent pickup', team: teamId, nfl: 'FA', base: 0, rest: proj, scale: Math.sqrt(Math.max(proj, 1)), pAvail: 1 });
+        meta.push({ team: teamId, nflGame: null, proTeam: 0 });
+        candidates.push({ i, proj });
+      }
+    }
     teams[teamId] = { locked, open, candidates: candidates.map((c) => c.i) };
   }
 

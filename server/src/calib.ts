@@ -50,7 +50,9 @@ export function availability(status: string | null | undefined, weeksAhead: numb
     case 'OUT': return k === 0 ? 0 : k === 1 ? 0.45 : k === 2 ? 0.65 : 0.75;
     case 'INJURY_RESERVE': return k === 0 ? 0 : k === 1 ? 0.1 : k === 2 ? 0.2 : 0.3;
     case 'SUSPENSION': return 0;
-    default: return k === 0 ? 0.99 : 0.97;
+    // Healthy players: a small new-injury risk that accumulates (the sim reuses one draw per player
+    // across weeks, so a player who goes down in one week stays down in the later ones).
+    default: return Math.max(0.94, 0.99 - 0.015 * k);
   }
 }
 

@@ -120,6 +120,8 @@ export interface CompiledWeek {
   groups: { size: number; chol: Float64Array; e: Float64Array; stamp: number }[];
   teams: { id: number; locked: Int32Array; open: Int32Array[] }[];
   avail: Uint8Array; used: Int32Array; stamp: number;
+  /** Each player's index in the run-wide availability draws (shared across weeks). */
+  gidx: Int32Array;
 }
 
 export function compileWeek(plan: WeekPlan): CompiledWeek {
@@ -142,7 +144,7 @@ export function compileWeek(plan: WeekPlan): CompiledWeek {
       open: [...t.open].sort((a, b) => (a === 'FLEX' ? 1 : 0) - (b === 'FLEX' ? 1 : 0))
         .map((slot) => Int32Array.from(t.candidates.filter((i) => fits(plan.players[i].pos, slot)))),
     })),
-    avail: new Uint8Array(n), used: new Int32Array(n), stamp: 0,
+    avail: new Uint8Array(n), used: new Int32Array(n), stamp: 0, gidx: new Int32Array(n).fill(-1),
   };
 }
 
@@ -182,11 +184,13 @@ function playerPoints(w: CompiledWeek, i: number, rng: Rng): number {
  * by projection later), and the chosen players' scores (correlated within NFL games, skewed per position).
  * Writes team totals into out.
  */
-export function sampleWeek(w: CompiledWeek, rng: Rng, out: Map<number, number>, chosen?: Float64Array) {
+export function sampleWeek(w: CompiledWeek, rng: Rng, out: Map<number, number>, chosen?: Float64Array, availU?: Float64Array) {
   runStamp++;
   const { n, avail } = w;
   if (chosen) chosen.fill(NaN);
-  for (let i = 0; i < n; i++) avail[i] = rng.uniform() < w.pAvail[i] ? 1 : 0;
+  // With availU, one uniform per player per run is reused in every week, so injuries carry forward.
+  if (availU) for (let i = 0; i < n; i++) { const g = w.gidx[i]; avail[i] = (g >= 0 ? availU[g] : rng.uniform()) < w.pAvail[i] ? 1 : 0; }
+  else for (let i = 0; i < n; i++) avail[i] = rng.uniform() < w.pAvail[i] ? 1 : 0;
   const used = w.used;
   for (const t of w.teams) {
     const stamp = ++w.stamp;
