@@ -460,3 +460,31 @@ td .down { color: var(--bad); font-weight: 700; }
 .wi-cut { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: #c08a52; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
 .wi-cut::before, .wi-cut::after { content: ''; flex: 1; border-top: 1px dashed #6b5236; }
 .wi-tie { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(245, 185, 66, 0.1); border: 1px solid rgba(245, 185, 66, 0.35); font-size: 12.5px; }
+
+/* Recap */
+.rc-weeks { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 10px; margin-bottom: 6px; scrollbar-width: thin; }
+.rc-weeks a { flex: none; min-width: 34px; text-align: center; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--text-2); font-weight: 700; font-size: 13px; text-decoration: none; }
+.rc-weeks a.active { background: var(--gold); border-color: var(--gold); color: #111; }
+.rc-award { display: grid; gap: 10px; min-width: 0; }
+.rc-award-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.rc-award-text { min-width: 0; }
+.rc-award-text b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-players { display: grid; gap: 8px; }
+.rc-player { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); min-width: 0; }
+.rc-rank { flex: none; width: 18px; text-align: center; font-weight: 800; color: var(--gold); }
+.rc-pinfo { flex: 1; min-width: 0; display: grid; }
+.rc-pinfo > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-ppts { flex: none; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rc-ppts.up, td.up { color: var(--good); }
+.rc-ppts.down, td.down { color: var(--bad); }
+.rc-blunder { display: grid; gap: 6px; min-width: 0; }
+.rc-blunder p { margin: 0; color: var(--text-2); }
+.rc-blunder.costly { border-color: rgba(235, 98, 99, 0.5); }
+.rc-blunder-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rc-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-left { flex: none; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
+.rc-costly { color: var(--bad) !important; font-weight: 700; }
+.rc-game { display: grid; gap: 6px; text-decoration: none; color: inherit; min-width: 0; }
+.rc-side { display: flex; align-items: center; gap: 10px; min-width: 0; opacity: 0.6; }
+.rc-side.won { opacity: 1; }
+.rc-pts { flex: none; font-variant-numeric: tabular-nums; font-size: 17px; }

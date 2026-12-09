@@ -4,6 +4,8 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { buildState, makeStore } from './league.js';
+import { buildRecap } from './recap.js';
+import { ogSummary, renderOg } from './og.js';
 import type { HistoryPoint, LeagueState, SwingEvent } from './types.js';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -22,6 +24,7 @@ if (!cfg.espnS2 || !cfg.swid) console.warn('ESPN_S2 / SWID not set: private leag
 
 const store = makeStore(DATA_DIR);
 const historyFile = join(DATA_DIR, 'history.json');
+let og: { at: number; png: Buffer } | null = null;
 let history: HistoryPoint[] = existsSync(historyFile) ? JSON.parse(readFileSync(historyFile, 'utf8')) : [];
 let state: LeagueState | null = null;
 let stateGz: Buffer | null = null;
@@ -121,7 +124,7 @@ async function poll() {
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
-  '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png', '.gz': 'application/gzip', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
 };
 
 createServer((req, res) => {
@@ -138,6 +141,15 @@ createServer((req, res) => {
     return res.end(gz ? stateGz : JSON.stringify(state));
   }
   if (url.pathname === '/api/history') return json(history);
+  if (url.pathname === '/api/recap') {
+    if (!state) return json({ error: 'warming up' }, 503);
+    const week = Number(url.searchParams.get('week'));
+    if (!Number.isInteger(week) || week < 1 || week >= state.currentScoringPeriod) return json({ error: 'no recap for that week yet' }, 404);
+    buildRecap(cfg, store, week, state, history)
+      .then((r) => (r ? json(r) : json({ error: 'no games found' }, 404)))
+      .catch((e) => json({ error: String(e?.message ?? e) }, 502));
+    return;
+  }
   if (url.pathname === '/api/scenarios') return store.scenario ? json(store.scenario) : json({ error: 'warming up' }, 503);
   const logo = url.pathname.match(/^\/api\/logo\/(\d+)$/);
   if (logo) {
@@ -150,6 +162,17 @@ createServer((req, res) => {
       .catch(() => { res.writeHead(502); res.end(); });
     return;
   }
+  if (url.pathname === '/og.png') {
+    if (!state) { res.writeHead(503); return res.end(); }
+    try {
+      if (!og || og.at !== state.updatedAt) og = { at: state.updatedAt, png: renderOg(state, WEB_DIR) };
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=300' });
+      return res.end(og.png);
+    } catch (e) {
+      console.error('og render failed', e);
+      res.writeHead(500); return res.end();
+    }
+  }
   if (url.pathname === '/healthz') return json({ ok: !!state, updatedAt: state?.updatedAt ?? null, error: lastError });
 
   // Static files with SPA fallback.
@@ -160,6 +183,28 @@ createServer((req, res) => {
   const ext = extname(file);
   const immutable = file.includes(`${join(WEB_DIR, 'assets')}`);
   res.writeHead(200, { 'content-type': TYPES[ext] ?? 'application/octet-stream', 'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache' });
+  if (ext === '.html' && state) {
+    // Link previews (iMessage, GroupMe, Slack...) read these tags; they carry the live odds.
+    const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? 'localhost');
+    const proto = String(req.headers['x-forwarded-proto'] ?? (host.startsWith('localhost') ? 'http' : 'https')).split(',')[0];
+    const base = `${proto}://${host}`;
+    const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const desc = esc(ogSummary(state));
+    const tags = [
+      `<meta property="og:type" content="website" />`,
+      `<meta property="og:site_name" content="Lunch Lads Playoffs" />`,
+      `<meta property="og:title" content="Lunch Lads Playoffs: live odds" />`,
+      `<meta property="og:description" content="${desc}" />`,
+      `<meta property="og:url" content="${esc(base)}/" />`,
+      `<meta property="og:image" content="${esc(base)}/og.png?v=${state.updatedAt}" />`,
+      `<meta property="og:image:width" content="1200" />`,
+      `<meta property="og:image:height" content="630" />`,
+      `<meta name="twitter:card" content="summary_large_image" />`,
+    ].join('\n    ');
+    const html = readFileSync(file, 'utf8')
+      .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${desc}" />\n    ${tags}`);
+    return res.end(html);
+  }
   res.end(readFileSync(file));
 }).listen(PORT, () => console.log(`listening on :${PORT}, data in ${DATA_DIR}`));
 

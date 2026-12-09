@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { HistoryPoint, LeagueState, Matchup, Team } from '../../server/src/types';
+import type { HistoryPoint, LeagueState, Matchup, Recap, RecapGame, Team } from '../../server/src/types';
 
-export type { HistoryPoint, LeagueState, Matchup, Team };
+export type { HistoryPoint, LeagueState, Matchup, Recap, RecapGame, Team };
 
 const REFRESH_MS = 60_000;
 

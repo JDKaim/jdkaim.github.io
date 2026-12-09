@@ -151,3 +151,39 @@ export interface LeagueState {
   sim: SimResult;
   notes: string[];
 }
+
+export interface RecapGame {
+  id: string;
+  label: string;
+  homeId: number;
+  awayId: number;
+  homePoints: number;
+  awayPoints: number;
+  /** Home team's chance before kickoff: our simulation when we have it, otherwise ESPN projections. */
+  homePre: number;
+  preSource: 'sim' | 'projections';
+  homeProj: number;
+  awayProj: number;
+  /** Best possible score from each roster with hindsight. */
+  homeOptimal: number;
+  awayOptimal: number;
+}
+
+export interface RecapPlayer { teamId: number; player: PlayerLine }
+
+export interface Recap {
+  week: number;
+  complete: boolean;
+  games: RecapGame[];
+  upset: { gameId: string; winnerId: number; loserId: number; pre: number } | null;
+  closest: string | null;
+  blowout: string | null;
+  high: { teamId: number; points: number };
+  low: { teamId: number; points: number };
+  mvps: RecapPlayer[];
+  duds: (RecapPlayer & { diff: number })[];
+  /** Teams that left the most on the bench; costly = the better lineup would have won. */
+  blunders: { teamId: number; left: number; costly: boolean; benchStar: PlayerLine | null; benchedFor: PlayerLine | null }[];
+  movers: { teamId: number; kind: 'title' | 'toilet'; from: number; to: number }[];
+  swing: SwingEvent | null;
+}
