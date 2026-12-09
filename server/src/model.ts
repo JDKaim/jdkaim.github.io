@@ -8,30 +8,6 @@ export const SLOT: Record<number, string> = {
 const STARTING_SLOTS = new Set([0, 2, 4, 6, 16, 17, 23]);
 const SLOT_ORDER = ['QB', 'RB', 'WR', 'TE', 'FLEX', 'D/ST', 'K'];
 
-/**
- * Weekly scoring spread by position, calibrated on this league's 2026 weeks 1-13:
- * the standard deviation of (actual - ESPN projection) for started players, and the
- * mean projection it was measured at. A player's spread scales with sqrt(projection / mean).
- * Summed over a lineup this reproduces the observed team-level miss of ~26 points.
- */
-const SPREAD: Record<Pos, { sd: number; mean: number }> = {
-  QB: { sd: 12.0, mean: 20.2 },
-  RB: { sd: 8.8, mean: 14.9 },
-  WR: { sd: 9.1, mean: 12.7 },
-  TE: { sd: 6.5, mean: 9.7 },
-  K: { sd: 5.4, mean: 9.6 },
-  'D/ST': { sd: 6.6, mean: 8.3 },
-  OTHER: { sd: 6, mean: 8 },
-};
-/** Extra team-level uncertainty for weeks that haven't started (lineup changes, injuries, stale projections). */
-export const FUTURE_WEEK_EXTRA_SD = 9;
-
-export function playerSd(pos: Pos, projected: number): number {
-  if (projected <= 0) return 0;
-  const s = SPREAD[pos] ?? SPREAD.OTHER;
-  return s.sd * Math.sqrt(Math.max(projected, 1) / s.mean);
-}
-
 // ---------- NFL schedule & live games ----------
 
 export interface ProGame { id: number; date: number; home: number; away: number }
@@ -218,59 +194,4 @@ export function teamBox(teamId: number, entries: any[], sp: number, ctx: Ctx): T
     playersLeft: starters.filter((l) => l.game.state === 'pre').length,
     playersLive: starters.filter((l) => l.game.state === 'live').length,
   };
-}
-
-// ---------- Score distributions ----------
-
-export interface Dist { mu: number; sd: number }
-
-/** Distribution of a team's final score for a scoring period that is underway (or about to start). */
-export function boxDist(box: TeamBox): Dist {
-  let mu = 0;
-  let v = 0;
-  for (const l of box.starters) {
-    mu += l.points + l.game.fracRemaining * l.projected;
-    const sd = playerSd(l.pos, l.projected);
-    v += l.game.fracRemaining * sd * sd;
-  }
-  return { mu, sd: Math.sqrt(v) };
-}
-
-/** Distribution for a scoring period that hasn't started: best projected lineup from the full roster. */
-export function futureDist(entries: any[], sp: number, ctx: Ctx): Dist {
-  const players = entries
-    .filter((e) => e.lineupSlotId !== 21)
-    .map((e) => {
-      const p = e.playerPoolEntry?.player ?? {};
-      const pos = POS[p.defaultPositionId] ?? 'OTHER';
-      const pt = ctx.pro.get(p.proTeamId);
-      const onBye = !pt || pt.bye === sp || !pt.games[sp]?.length;
-      const weekProj = statFor(p, 1, sp)?.appliedTotal;
-      let proj = weekProj ?? restOfSeasonAvg(p, ctx.season);
-      const inj = p.injuryStatus;
-      if (inj === 'INJURY_RESERVE' || inj === 'SUSPENSION') proj = 0;
-      else if (weekProj == null && inj === 'OUT') proj *= 0.4;
-      else if (weekProj == null && inj === 'DOUBTFUL') proj *= 0.6;
-      if (onBye) proj = 0;
-      return { pos, proj };
-    });
-  const { lineup, total } = optimalLineup(players, (p) => p.proj);
-  const v = lineup.reduce((s, p) => s + playerSd(p.pos, p.proj) ** 2, 0) + FUTURE_WEEK_EXTRA_SD ** 2;
-  return { mu: total, sd: Math.sqrt(v) };
-}
-
-export const addDist = (a: Dist, b: Dist): Dist => ({ mu: a.mu + b.mu, sd: Math.hypot(a.sd, b.sd) });
-
-/** P(a > b) for two independent normals. */
-export function winProb(a: Dist, b: Dist): number {
-  const s = Math.hypot(a.sd, b.sd);
-  if (s < 1e-9) return a.mu > b.mu ? 1 : a.mu < b.mu ? 0 : 0.5;
-  return normCdf((a.mu - b.mu) / s);
-}
-
-export function normCdf(z: number): number {
-  // Abramowitz-Stegun 7.1.26 via erf
-  const t = 1 / (1 + 0.3275911 * Math.abs(z / Math.SQRT2));
-  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z * z) / 2);
-  return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
 }

@@ -1,17 +1,17 @@
 // Builds the full LeagueState: fetch, normalize, simulate.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fetchBoxScores, fetchLeague, fetchProSchedule, fetchRosters, fetchScoreboard, type EspnConfig } from './espn.js';
-import {
-  addDist, boxDist, futureDist, parsePro, parseScoreboard, parseTeams, teamBox, winProb,
-  type Ctx, type Dist, type ProTeam,
-} from './model.js';
-import { simulate } from './sim.js';
+import { fetchBoxScores, fetchLeague, fetchPlayerPool, fetchProSchedule, fetchRosters, fetchScoreboard, type EspnConfig } from './espn.js';
+import { parsePro, parseScoreboard, parseTeams, teamBox, type Ctx, type ProTeam } from './model.js';
+import { buildWeekPlan } from './plan.js';
+import { computeSeason, type SeasonInfo } from './season.js';
+import { runSimulation } from './worker.js';
 import type { Bracket, LeagueState, Matchup, TeamBox } from './types.js';
 
 export interface Store {
   dataDir: string;
   pro?: { at: number; map: Map<number, ProTeam> };
+  season?: { at: number; info: SeasonInfo };
   boxCache: Map<string, any[]>; // `${mp}:${sp}` -> schedule entries (completed scoring periods only)
 }
 
@@ -20,14 +20,27 @@ export function makeStore(dataDir: string): Store {
   return { dataDir, boxCache: new Map() };
 }
 
-async function getPro(cfg: EspnConfig, store: Store) {
+export async function getPro(cfg: EspnConfig, store: Store) {
   if (!store.pro || Date.now() - store.pro.at > 6 * 3600_000) {
     store.pro = { at: Date.now(), map: parsePro(await fetchProSchedule(cfg)) };
   }
   return store.pro.map;
 }
 
-async function getBoxEntries(cfg: EspnConfig, store: Store, mp: number, sp: number, complete: boolean) {
+/** Player volatility and defense strength, recomputed from ESPN's player pool twice a day. */
+async function getSeason(cfg: EspnConfig, store: Store, pro: Map<number, ProTeam>, csp: number) {
+  if (!store.season || Date.now() - store.season.at > 12 * 3600_000) {
+    try {
+      const pool = await fetchPlayerPool(cfg, csp);
+      store.season = { at: Date.now(), info: computeSeason(pool, pro, csp - 1) };
+    } catch {
+      store.season ??= { at: 0, info: { vol: new Map(), defense: new Map() } };
+    }
+  }
+  return store.season.info;
+}
+
+export async function getBoxEntries(cfg: EspnConfig, store: Store, mp: number, sp: number, complete: boolean) {
   const key = `${mp}:${sp}`;
   const file = join(store.dataDir, `box-${mp}-${sp}.json`);
   if (complete) {
@@ -127,28 +140,34 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     }
   }
 
-  // Score distribution per team per matchup period.
-  const distCache = new Map<string, Dist>();
-  const dist = (teamId: number, mp: number): Dist => {
-    const key = `${teamId}:${mp}`;
-    const hit = distCache.get(key);
-    if (hit) return hit;
-    let d: Dist = { mu: 0, sd: 0 };
-    for (const sp of mpMap[String(mp)] ?? [mp]) {
-      let part: Dist;
-      const box = boxes.get(`${teamId}:${sp}`);
-      if (sp < csp) {
-        part = { mu: box?.points ?? spPoints.get(`${teamId}:${sp}`) ?? 0, sd: 0 };
-      } else if (sp === csp && box && box.starters.some((l) => l.game.state !== 'pre' && l.game.state !== 'none' && l.game.state !== 'bye')) {
-        part = boxDist(box);
-      } else {
-        part = futureDist(rosterEntries.get(teamId) ?? [], sp, ctx);
+  // Entries per team for the current week (box scores carry live stats) and later weeks (rosters).
+  const boxEntries = new Map<number, any[]>();
+  if (csp <= finalSp) {
+    const cmpForCsp = Number(Object.entries(mpMap).find(([, sps]) => sps.includes(csp))?.[0] ?? cmp);
+    try {
+      for (const m of await getBoxEntries(cfg, store, cmpForCsp, csp, false)) {
+        for (const side of [m.home, m.away]) {
+          const re = side?.rosterForCurrentScoringPeriod?.entries;
+          if (re?.length) boxEntries.set(side.teamId, re);
+        }
       }
-      d = addDist(d, part);
+    } catch { /* fall back to rosters */ }
+  }
+  const season = await getSeason(cfg, store, pro, csp);
+  const weeks = [];
+  for (let sp = csp; sp <= finalSp; sp++) {
+    const entriesByTeam = new Map<number, any[]>();
+    for (const t of teams) entriesByTeam.set(t.id, (sp === csp ? boxEntries.get(t.id) : undefined) ?? rosterEntries.get(t.id) ?? []);
+    weeks.push(buildWeekPlan({ sp, csp, entriesByTeam, ctx, season }));
+  }
+  const fixed: Record<string, number> = {};
+  for (const t of teams) {
+    for (let sp = FIRST_PLAYOFF_PERIOD; sp < csp; sp++) {
+      fixed[`${t.id}:${sp}`] = boxes.get(`${t.id}:${sp}`)?.points ?? spPoints.get(`${t.id}:${sp}`) ?? 0;
     }
-    distCache.set(key, d);
-    return d;
-  };
+  }
+  const mpWeeks: Record<number, number[]> = {};
+  for (const [mp, sps] of Object.entries(mpMap)) mpWeeks[Number(mp)] = sps;
 
   // Posted playoff-era pairings.
   const posted: Record<number, { bracket: string; a: number; b: number }[]> = {};
@@ -157,7 +176,17 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     (posted[m.matchupPeriodId] ??= []).push({ bracket: m.playoffTierType ?? '', a: m.home.teamId, b: m.away.teamId });
   }
 
-  const sim = simulate({ teams, dist, posted, regular, periods, currentPeriod: cmp, runs: 40000 });
+  const { meanScores, ...sim } = await runSimulation({
+    teams, periods, currentPeriod: cmp, mpWeeks, posted, regular, fixed, weeks,
+    runs: Number(process.env.SIM_RUNS ?? 60000), seed: 20261209,
+  });
+  const ROUNDS_BY_MP: Record<number, string[]> = {
+    [periods.qf]: ['qf', 'ladder1'], [periods.sf]: ['sf', 'fifth', 'ladder2'], [periods.final]: ['final', 'third', 'toilet'],
+  };
+  const pairOdds = (mp: number, a: number, b: number) => {
+    const p = sim.pairings.find((x) => (ROUNDS_BY_MP[mp] ?? []).includes(x.round) && ((x.aId === a && x.bId === b) || (x.aId === b && x.bId === a)));
+    return p ? (p.aId === a ? p.aWin : 1 - p.aWin) : null;
+  };
 
   // Matchups shown on the site.
   const matchups: Matchup[] = [];
@@ -170,8 +199,7 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
   };
   const mkMatchup = (mp: number, bracket: Bracket, tier: string, a: number, b: number | null, id: string, estimated: boolean, winnerId: number | null): Matchup => {
     const sps = mpMap[String(mp)] ?? [mp];
-    const da = dist(a, mp);
-    const db = b != null ? dist(b, mp) : null;
+    const proj = (t: number) => meanScores[`${t}:${mp}`] ?? pts(t);
     const pts = (t: number) => sps.reduce((s, sp) => s + (boxes.get(`${t}:${sp}`)?.points ?? (sp < csp ? spPoints.get(`${t}:${sp}`) ?? 0 : 0)), 0);
     const status = statusOf(mp, a, b);
     const boxesFor: Record<number, TeamBox[]> = {};
@@ -180,8 +208,8 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
       id, matchupPeriod: mp, scoringPeriods: sps, bracket, label: labelFor(bracket, mp, periods, tier),
       homeId: a, awayId: b,
       homePoints: round(pts(a)), awayPoints: b != null ? round(pts(b)) : 0,
-      homeProjected: round(da.mu), awayProjected: db ? round(db.mu) : 0,
-      homeWinProb: db ? (status === 'final' ? (winnerId === a ? 1 : 0) : winProb(da, db)) : null,
+      homeProjected: round(proj(a)), awayProjected: b != null ? round(proj(b)) : 0,
+      homeWinProb: b == null ? null : status === 'final' ? (winnerId === a ? 1 : winnerId === b ? 0 : null) : pairOdds(mp, a, b),
       winnerId, status, isEstimated: estimated, boxes: boxesFor,
     };
   };
@@ -202,7 +230,7 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     else matchups.push(mkMatchup(periods.final, 'toilet', '', tb.aId, tb.bId, `tb-${tb.aId}-${tb.bId}`, tb.chance < 0.999, null));
   }
   if (!(posted[periods.sf] ?? []).some((m) => m.bracket.startsWith('LOSERS')) && cmp <= periods.sf) {
-    notes.push('Week 15 consolation pairings are estimated (worst record vs next worst) until ESPN posts them.');
+    notes.push('Week 15 consolation pairings follow the fixed ladder (winners move up, losers move down) until ESPN posts them.');
   }
 
   const liveNow = [...boxes.values()].some((b) => b.scoringPeriod === csp && b.playersLive > 0);

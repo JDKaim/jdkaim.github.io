@@ -46,3 +46,13 @@ export const fetchProSchedule = (cfg: EspnConfig) =>
 /** Live NFL game states (clock, quarter) for one regular season week. */
 export const fetchScoreboard = (cfg: EspnConfig, week: number) =>
   getJson(`${SCOREBOARD}?seasontype=2&week=${week}&dates=${cfg.season}`, null);
+
+/** Every NFL player ESPN tracks, with weekly actual stats for the season (used for calibration). */
+export const fetchPlayerPool = (cfg: EspnConfig, scoringPeriod: number) =>
+  getJson(leagueUrl(cfg, ['kona_player_info'], `&scoringPeriodId=${scoringPeriod}`), cfg, {
+    players: {
+      limit: 1500,
+      sortPercOwned: { sortPriority: 1, sortAsc: false },
+      filterStatsForTopScoringPeriodIds: { value: scoringPeriod, additionalValue: [`00${cfg.season}`, `10${cfg.season}`] },
+    },
+  });

@@ -7,7 +7,13 @@ Live playoff and Toilet Bowl tracker for ESPN league 2119738: championship odds,
 One Node 22 process (no runtime dependencies):
 
 - **Poller** (`server/src/league.ts`): every 5 minutes pulls league settings, matchups, rosters and box scores from ESPN's fantasy API (with the `espn_s2`/`SWID` cookies) plus NFL game clocks from ESPN's public scoreboard.
-- **Simulation** (`server/src/sim.ts`): 40,000 Monte Carlo runs of the rest of the bracket, the 5th/3rd place games, the consolation ladder and the Toilet Bowl. Player spreads by position are calibrated on this league's weeks 1–13 (`server/src/model.ts`).
+- **Simulation** (`server/src/sim.ts`, `engine.ts`, `plan.ts`): 60,000 Monte Carlo runs (on a worker thread, fixed seed) of the rest of the bracket, the 5th/3rd place games, the fixed consolation ladder and the Toilet Bowl. Every rostered player is simulated individually:
+  - mean = ESPN's weekly projection (future weeks: rest-of-season average x opponent's points allowed to the position),
+  - misses drawn from this league's empirical miss distribution by position (`calib.ts`, regenerate with `dist/server/calibrate.js`), scaled by each player's own volatility (`season.ts`),
+  - correlated within each NFL game (QB/receiver stacks, D/ST vs offense, shootouts) via a Gaussian copula with correlations measured from 2026 weekly scores,
+  - availability by injury status, with managers subbing their best backup; this week's lineups stand, later weeks use the best projected lineup,
+  - live games keep scored points and only randomize the unplayed share by game clock.
+- **Backtest** (`server/src/backtest.ts`): replays Weeks 1–13 with pregame info only; writes `data/backtest.json`.
 - **API**: `GET /api/state` (everything the page needs), `GET /api/history` (odds over time), `GET /healthz`.
 - **Web** (`web/`): Preact + Vite, built into `dist/web` and served by the same process.
 

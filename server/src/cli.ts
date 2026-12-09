@@ -1,5 +1,6 @@
 // Prints a one-off snapshot to the console: `npm run build:server && npm run sim:check`
 import { buildState, makeStore } from './league.js';
+import { stopSimulationWorker } from './worker.js';
 
 const cfg = { leagueId: process.env.LEAGUE_ID ?? '2119738', season: Number(process.env.SEASON ?? 2026), espnS2: process.env.ESPN_S2, swid: process.env.SWID };
 const s = await buildState(cfg, makeStore(process.env.DATA_DIR ?? 'data'));
@@ -15,3 +16,4 @@ for (const m of s.matchups) console.log(`wk${m.matchupPeriod} ${m.label.padEnd(2
 console.log('\nTop pairings');
 for (const p of s.sim.pairings.slice(0, 30)) console.log(`${p.roundLabel.padEnd(20)} ${name(p.aId)} v ${name(p.bId)}  chance ${pct(p.chance)}  ${pct(p.aWin)}  lev ${p.leverage}`);
 console.log(s.notes);
+stopSimulationWorker();

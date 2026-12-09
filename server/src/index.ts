@@ -97,12 +97,12 @@ createServer((req, res) => {
   const gz = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
   const json = (body: unknown, status = 200) => {
     const buf = Buffer.from(JSON.stringify(body));
-    res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-cache', ...(gz ? { 'content-encoding': 'gzip' } : {}) });
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache', ...(gz ? { 'content-encoding': 'gzip' } : {}) });
     res.end(gz ? gzipSync(buf) : buf);
   };
   if (url.pathname === '/api/state') {
     if (!state || !stateGz) return json({ error: lastError ?? 'warming up' }, 503);
-    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache', ...(gz ? { 'content-encoding': 'gzip' } : {}) });
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache', ...(gz ? { 'content-encoding': 'gzip' } : {}) });
     return res.end(gz ? stateGz : JSON.stringify(state));
   }
   if (url.pathname === '/api/history') return json(history);
