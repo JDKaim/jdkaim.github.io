@@ -3,7 +3,6 @@ import { Section, TeamLogo } from '../components';
 import { pct, teamMap, weekLabel, type LeagueState, type Team } from '../lib';
 
 type Scenario = { ids: number[]; period: number; runs: Uint32Array };
-type Pick = 'win' | 'lose' | undefined;
 
 function useScenario(updatedAt: number) {
   const [sc, setSc] = useState<Scenario | null>(null);
@@ -22,54 +21,135 @@ function useScenario(updatedAt: number) {
   return sc;
 }
 
+type Side = { team: number } | { from: string; take: 'W' | 'L' };
+type Game = { key: string; label: string; period: number; a: Side; b: Side; final?: boolean; result?: number };
+type SidePick = 'a' | 'b';
+
+const QF = 14, SF = 15, FINAL = 16;
+
+/** The postseason as slots: later games are fed by the winners and losers of earlier ones. */
+function buildGames(s: LeagueState) {
+  const bySeed = [...s.teams].sort((a, b) => a.seed - b.seed).map((t) => t.id);
+  const seedOf = new Map(s.teams.map((t) => [t.id, t.seed]));
+  const [s1, s2, s3, s4, s5, s6] = bySeed;
+  const ladder = bySeed.slice(6);
+  const posted = (mp: number, x: number, y: number) =>
+    s.matchups.find((m) => m.matchupPeriod === mp && ((m.homeId === x && m.awayId === y) || (m.homeId === y && m.awayId === x)));
+  // Week 14 ladder pairs as ESPN posted them, top rung first; fall back to 7v8, 9v10, 11v12.
+  let rungs = s.matchups
+    .filter((m) => m.matchupPeriod === QF && m.awayId != null && seedOf.get(m.homeId)! > 6 && seedOf.get(m.awayId)! > 6)
+    .map((m) => [m.homeId, m.awayId!].sort((x, y) => seedOf.get(x)! - seedOf.get(y)!))
+    .sort((x, y) => seedOf.get(x[0])! - seedOf.get(y[0])!);
+  if (rungs.length !== 3) rungs = [[ladder[0], ladder[1]], [ladder[2], ladder[3]], [ladder[4], ladder[5]]];
+  const T = (team: number): Side => ({ team });
+  const W = (from: string): Side => ({ from, take: 'W' });
+  const L = (from: string): Side => ({ from, take: 'L' });
+  const bracket: Game[] = [
+    { key: 'qf1', label: 'Quarterfinal', period: QF, a: T(s4), b: T(s5) },
+    { key: 'qf2', label: 'Quarterfinal', period: QF, a: T(s3), b: T(s6) },
+    { key: 'sf1', label: 'Semifinal', period: SF, a: T(s1), b: W('qf1') },
+    { key: 'sf2', label: 'Semifinal', period: SF, a: T(s2), b: W('qf2') },
+    { key: 'final', label: 'Championship', period: FINAL, a: W('sf1'), b: W('sf2'), final: true },
+  ];
+  const lad: Game[] = [
+    { key: 'l1a', label: 'Top rung', period: QF, a: T(rungs[0][0]), b: T(rungs[0][1]) },
+    { key: 'l1b', label: 'Middle rung', period: QF, a: T(rungs[1][0]), b: T(rungs[1][1]) },
+    { key: 'l1c', label: 'Bottom rung', period: QF, a: T(rungs[2][0]), b: T(rungs[2][1]) },
+    { key: 'l2a', label: 'Top rung', period: SF, a: W('l1a'), b: W('l1b') },
+    { key: 'l2b', label: 'Middle rung', period: SF, a: L('l1a'), b: W('l1c') },
+    { key: 'l2c', label: 'Bottom rung', period: SF, a: L('l1b'), b: L('l1c') },
+  ];
+  const all = [...bracket, ...lad];
+  const byKey = new Map(all.map((g) => [g.key, g]));
+  // Games already decided keep ESPN's result.
+  const staticTeam = (side: Side): number | undefined => {
+    if ('team' in side) return side.team;
+    const g = byKey.get(side.from)!;
+    if (g.result == null) return undefined;
+    const a = staticTeam(g.a), b = staticTeam(g.b);
+    return side.take === 'W' ? g.result : g.result === a ? b : a;
+  };
+  for (const g of all) {
+    if (g.period >= s.currentMatchupPeriod) continue;
+    const a = staticTeam(g.a), b = staticTeam(g.b);
+    if (a == null || b == null) continue;
+    const m = posted(g.period, a, b);
+    if (m?.status === 'final' && m.winnerId != null) g.result = m.winnerId;
+  }
+  return { bracket, lad, byKey, ladderTeams: ladder };
+}
+
 export function WhatIf({ s }: { s: LeagueState }) {
   const teams = teamMap(s);
   const sc = useScenario(s.updatedAt);
-  // Picks: this week by game (winner id), next week by team (win/lose).
-  const [thisWeek, setThisWeek] = useState<Record<string, number | undefined>>({});
-  const [nextWeek, setNextWeek] = useState<Record<number, Pick>>({});
-  const games = s.matchups.filter((m) => m.matchupPeriod === s.currentMatchupPeriod && m.awayId != null && m.bracket !== 'regular');
-  const hasNext = s.currentMatchupPeriod < 16;
+  const cur = s.currentMatchupPeriod;
+  const [picks, setPicks] = useState<Record<string, SidePick | undefined>>({});
+  const [tbPick, setTbPick] = useState<number | undefined>();
+  const { bracket, lad, byKey, ladderTeams } = useMemo(() => buildGames(s), [s]);
+
+  const pickable = (g: Game) => g.result == null && (g.final ? cur <= FINAL : g.period === cur || g.period === cur + 1);
+
+  /** Team in a slot given the picks so far, if it's settled. */
+  const known = (side: Side): number | undefined => {
+    if ('team' in side) return side.team;
+    const g = byKey.get(side.from)!;
+    const a = known(g.a), b = known(g.b);
+    let w = g.result;
+    if (w == null) { const p = picks[g.key]; w = p ? known(g[p]) : undefined; }
+    if (w == null) return undefined;
+    return side.take === 'W' ? w : w === a ? b : a;
+  };
 
   const result = useMemo(() => {
     if (!sc) return null;
     const pos = new Map(sc.ids.map((id, i) => [id, i]));
-    let req = 0, forbid = 0;
-    for (const m of games) {
-      const w = thisWeek[m.id];
-      if (w == null) continue;
-      const l = w === m.homeId ? m.awayId! : m.homeId;
-      req |= 1 << pos.get(w)!;
-      forbid |= 1 << pos.get(l)!;
-    }
-    for (const [id, p] of Object.entries(nextWeek)) {
-      if (!p) continue;
-      const bit = 1 << (12 + pos.get(Number(id))!);
-      if (p === 'win') req |= bit; else forbid |= bit;
-    }
-    req >>>= 0; forbid >>>= 0;
-    const champ = new Float64Array(sc.ids.length), tb = new Float64Array(sc.ids.length);
-    const base = { champ: new Float64Array(sc.ids.length), tb: new Float64Array(sc.ids.length) };
+    const active = [...bracket, ...lad].filter((g) => picks[g.key] && pickable(g));
+    const tbIdx = tbPick != null ? pos.get(tbPick) : undefined;
+    const n0 = sc.ids.length;
+    const champ = new Float64Array(n0), tb = new Float64Array(n0);
+    const baseChamp = new Float64Array(n0), baseTb = new Float64Array(n0);
     let n = 0;
     for (let r = 0; r < sc.runs.length; r++) {
       const w = sc.runs[r];
-      base.champ[(w >>> 24) & 15]++;
-      base.tb[(w >>> 28) & 15]++;
-      if (((w & req) >>> 0) !== req || (w & forbid) !== 0) continue;
-      n++;
-      champ[(w >>> 24) & 15]++;
-      tb[(w >>> 28) & 15]++;
+      const ci = (w >>> 24) & 15, ti = (w >>> 28) & 15;
+      baseChamp[ci]++; baseTb[ti]++;
+      if (tbIdx != null && ti !== tbIdx) continue;
+      // Resolve slots for this simulated postseason.
+      const memo = new Map<string, number>();
+      const team = (side: Side): number => {
+        if ('team' in side) return side.team;
+        const g = byKey.get(side.from)!;
+        const win = winner(g);
+        if (side.take === 'W') return win;
+        const a = team(g.a);
+        return a === win ? team(g.b) : a;
+      };
+      const winner = (g: Game): number => {
+        const hit = memo.get(g.key);
+        if (hit != null) return hit;
+        let v: number;
+        if (g.result != null) v = g.result;
+        else if (g.final) v = sc.ids[ci];
+        else {
+          const a = team(g.a), b = team(g.b);
+          const shift = g.period === sc.period ? 0 : g.period === sc.period + 1 ? 12 : -1;
+          v = shift < 0 ? NaN : (w >>> (shift + pos.get(a)!)) & 1 ? a : b;
+        }
+        memo.set(g.key, v);
+        return v;
+      };
+      let ok = true;
+      for (const g of active) if (winner(g) !== team(g[picks[g.key]!])) { ok = false; break; }
+      if (!ok) continue;
+      n++; champ[ci]++; tb[ti]++;
     }
     const total = sc.runs.length;
-    const rows = sc.ids.map((id, i) => ({
-      id, title: n ? champ[i] / n : 0, titleBase: base.champ[i] / total, tb: n ? tb[i] / n : 0, tbBase: base.tb[i] / total,
-    }));
+    const rows = sc.ids.map((id, i) => ({ id, title: n ? champ[i] / n : 0, titleBase: baseChamp[i] / total, tb: n ? tb[i] / n : 0, tbBase: baseTb[i] / total }));
     return { n, total, rows };
-  }, [sc, thisWeek, nextWeek]);
+  }, [sc, picks, tbPick, bracket, lad]);
 
-  const picks = Object.values(thisWeek).filter((v) => v != null).length + Object.values(nextWeek).filter(Boolean).length;
-  const playoff = [...s.teams].filter((t) => t.seed <= 6).sort((a, b) => a.seed - b.seed);
-  const ladder = [...s.teams].filter((t) => t.seed > 6).sort((a, b) => a.seed - b.seed);
+  const tbBase = result ? new Map(result.rows.map((r) => [r.id, r.tbBase])) : new Map<number, number>();
+  const nPicks = Object.entries(picks).filter(([k, v]) => v && pickable(byKey.get(k)!)).length + (tbPick != null ? 1 : 0);
 
   const Delta = ({ now, base }: { now: number; base: number }) => {
     const d = now - base;
@@ -77,60 +157,132 @@ export function WhatIf({ s }: { s: LeagueState }) {
     return <span class={d > 0 ? 'up' : 'down'}>{d > 0 ? '+' : '−'}{(Math.abs(d) * 100).toFixed(1)}</span>;
   };
 
+  const names = (ids: number[]) => ids.map((id) => teams.get(id)?.name ?? '?');
+  /** "Winner of" a game whose two teams are known, otherwise everyone who could still land in the slot. */
+  const sourceText = (side: Side): { tag: string; who: string } => {
+    const g = byKey.get((side as { from: string }).from)!;
+    const tag = (side as { take: 'W' | 'L' }).take === 'W' ? 'Winner of' : 'Loser of';
+    const a = known(g.a), b = known(g.b);
+    if (a != null && b != null) return { tag, who: names([a, b]).join(' / ') };
+    const all = names(feeders(side));
+    return { tag: tag === 'Winner of' ? 'One of' : 'Loser of', who: all.slice(0, -1).join(', ') + ' or ' + all.at(-1) };
+  };
+  const feeders = (side: Side): number[] => {
+    if ('team' in side) return [side.team];
+    const g = byKey.get(side.from)!;
+    const out: number[] = [];
+    for (const x of [g.a, g.b]) { const t = known(x); if (t != null) out.push(t); else out.push(...feeders(x)); }
+    return out;
+  };
+
+  const GameCard = ({ g, head }: { g: Game; head?: boolean }) => {
+    const can = pickable(g);
+    const pick = picks[g.key];
+    const winSide: SidePick | undefined = g.result != null ? (known(g.a) === g.result ? 'a' : 'b') : pick;
+    const SideBtn = ({ k }: { k: SidePick }) => {
+      const side = g[k];
+      const t = known(side);
+      const team = t != null ? teams.get(t) : undefined;
+      const state = winSide === k ? 'on' : winSide ? 'off' : '';
+      return (
+        <button class={`wi-team ${state}`} disabled={!can} onClick={() => setPicks({ ...picks, [g.key]: pick === k ? undefined : k })}>
+          {team ? (
+            <>
+              <TeamLogo team={team} size={26} />
+              <span>{team.seed <= 12 && <span class="wi-seed">{team.seed}</span>}{team.name}</span>
+            </>
+          ) : (
+            <>
+              <span class="wi-stack">{feeders(side).slice(0, 2).map((id) => <TeamLogo key={id} team={teams.get(id)} size={18} />)}</span>
+              <span class="wi-tbd"><small>{sourceText(side).tag}</small>{sourceText(side).who}</span>
+            </>
+          )}
+        </button>
+      );
+    };
+    return (
+      <div class={`card wi-game ${g.final ? 'wi-final' : ''}`}>
+        {(head || g.result != null) && <div class="wi-game-head"><span class="eyebrow">{head ? g.label : ''}</span><span class="muted">{g.result != null ? 'Final' : ''}</span></div>}
+        <SideBtn k="a" />
+        <SideBtn k="b" />
+      </div>
+    );
+  };
+
+  const champId = known({ from: 'final', take: 'W' });
+  const finalGame = bracket[4];
+
   return (
     <>
       <div class="page-head">
         <span class="eyebrow">Scenario machine</span>
         <h1>What if…?</h1>
-        <p class="lead">Pick winners and see how the title and Toilet Bowl odds change. Results come from the same {s.sim.runs.toLocaleString()} simulated postseasons, keeping only the ones where your picks came true.</p>
+        <p class="lead">Tap the winner of any game and the next round fills in. Odds below come from the same {s.sim.runs.toLocaleString()} simulated postseasons, keeping only the ones where your picks came true.</p>
       </div>
 
-      <Section title={`${weekLabel(s.currentMatchupPeriod)} games`} sub="Tap a team to make them the winner. Tap again to clear.">
-        <div class="grid-2">
-          {games.map((m) => {
-            const pick = thisWeek[m.id];
-            const Btn = ({ t }: { t: Team }) => (
-              <button class={`wi-team ${pick === t.id ? 'on' : pick != null ? 'off' : ''}`} onClick={() => setThisWeek({ ...thisWeek, [m.id]: pick === t.id ? undefined : t.id })}>
-                <TeamLogo team={t} size={28} /><span>{t.name}</span>
-              </button>
-            );
-            return (
-              <div class="card wi-game" key={m.id}>
-                <div class="eyebrow">{m.label}</div>
-                <Btn t={teams.get(m.homeId)!} />
-                <Btn t={teams.get(m.awayId!)!} />
-              </div>
-            );
-          })}
+      <Section title="Championship bracket" sub="Seeds 1 and 2 have byes. No reseeding: the 1 seed gets the 4/5 winner.">
+        <div class="wi-bracket">
+          <div class="wi-col">
+            <div class="wi-col-head">Quarterfinals <span>Week 14</span></div>
+            <div class="wi-col-body">
+              <GameCard g={bracket[0]} />
+              <GameCard g={bracket[1]} />
+            </div>
+          </div>
+          <div class="wi-col">
+            <div class="wi-col-head">Semifinals <span>Week 15</span></div>
+            <div class="wi-col-body">
+              <GameCard g={bracket[2]} />
+              <GameCard g={bracket[3]} />
+            </div>
+          </div>
+          <div class="wi-col">
+            <div class="wi-col-head">Championship <span>Weeks 16–17</span></div>
+            <div class="wi-col-body">
+              <GameCard g={finalGame} />
+              {champId != null && (
+                <div class="wi-champ"><span class="wi-trophy">🏆</span><TeamLogo team={teams.get(champId)} size={36} /><div><div class="eyebrow">Your champion</div><b>{teams.get(champId)?.name}</b></div></div>
+              )}
+            </div>
+          </div>
         </div>
       </Section>
 
-      {hasNext && (
-        <Section title={`${weekLabel(s.currentMatchupPeriod + 1)} results`} sub="Matchups depend on this week, so pick by team: wins or loses its game next week.">
-          <div class="grid-2">
-            {[{ title: 'Playoff teams', list: playoff }, { title: 'Consolation ladder', list: ladder }].map((g) => (
-              <div class="card" key={g.title}>
-                <div class="eyebrow">{g.title}</div>
-                {g.list.map((t) => {
-                  const p = nextWeek[t.id];
-                  const set = (v: Pick) => setNextWeek({ ...nextWeek, [t.id]: p === v ? undefined : v });
-                  return (
-                    <div class="wi-next" key={t.id}>
-                      <TeamLogo team={t} size={24} /><span class="wi-name">{t.name}</span>
-                      <button class={`wi-chip ${p === 'win' ? 'on' : ''}`} onClick={() => set('win')}>Wins</button>
-                      <button class={`wi-chip ${p === 'lose' ? 'on lose' : ''}`} onClick={() => set('lose')}>Loses</button>
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
+      <Section title="Consolation ladder" sub="Winners climb, losers slide. After Week 15 the two worst records play for the punishment.">
+        <div class="wi-bracket wi-ladder">
+          <div class="wi-col">
+            <div class="wi-col-head">Ladder <span>Week 14</span></div>
+            <div class="wi-col-body">
+              {lad.slice(0, 3).map((g) => <GameCard key={g.key} g={g} head />)}
+            </div>
           </div>
-        </Section>
-      )}
-
-      <Section title="Odds in this scenario" sub={result ? (picks ? `${result.n.toLocaleString()} of ${result.total.toLocaleString()} simulations match your picks (${pct(result.n / result.total)}).` : 'Make some picks above. Changes are shown in percentage points.') : 'Loading simulations…'}>
-        {picks > 0 && (
-          <button class="wi-reset" onClick={() => { setThisWeek({}); setNextWeek({}); }}>Clear all picks</button>
+          <div class="wi-col">
+            <div class="wi-col-head">Ladder <span>Week 15</span></div>
+            <div class="wi-col-body">
+              {lad.slice(3).map((g) => <GameCard key={g.key} g={g} head />)}
+            </div>
+          </div>
+          <div class="wi-col">
+            <div class="wi-col-head">Toilet Bowl <span>Weeks 16–17</span></div>
+            <div class="wi-col-body">
+            <div class="card wi-game wi-toilet">
+              <div class="wi-game-head"><span class="eyebrow">Who takes the punishment?</span></div>
+              {ladderTeams.filter((id) => (tbBase.get(id) ?? 1) > 0).map((id) => {
+                const t = teams.get(id)!;
+                return (
+                  <button key={id} class={`wi-team ${tbPick === id ? 'on lose' : tbPick != null ? 'off' : ''}`} onClick={() => setTbPick(tbPick === id ? undefined : id)}>
+                    <TeamLogo team={t} size={24} /><span><span class="wi-seed">{t.seed}</span>{t.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+            </div>
+          </div>
+        </div>
+      </Section>
+      <Section title="Odds in this scenario" sub={result ? (nPicks ? `${result.n.toLocaleString()} of ${result.total.toLocaleString()} simulations match your picks (${pct(result.n / result.total)}).` : 'Make some picks above. Changes are shown in percentage points.') : 'Loading simulations…'}>
+        {nPicks > 0 && (
+          <button class="wi-reset" onClick={() => { setPicks({}); setTbPick(undefined); }}>Clear all picks</button>
         )}
         {result && result.n === 0 && <p class="muted">None of the simulations match these picks. Some combinations can't happen together (for example, two teams that would have to play each other both winning).</p>}
         {result && result.n > 0 && (
