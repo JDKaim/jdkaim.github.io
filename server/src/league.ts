@@ -233,7 +233,8 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     const sps = mpMap[String(mp)] ?? [mp];
     const proj = (t: number) => meanScores[`${t}:${mp}`] ?? pts(t);
     const pts = (t: number) => sps.reduce((s, sp) => s + (boxes.get(`${t}:${sp}`)?.points ?? (sp < csp ? spPoints.get(`${t}:${sp}`) ?? 0 : 0)), 0);
-    const status = statusOf(mp, a, b);
+    // ESPN's posted winner settles it even if its scoring period counter never moves past the last week.
+    const status = winnerId != null ? 'final' : statusOf(mp, a, b);
     const boxesFor: Record<number, TeamBox[]> = {};
     for (const t of [a, b]) if (t != null) boxesFor[t] = sps.map((sp) => boxes.get(`${t}:${sp}`)).filter(Boolean) as TeamBox[];
     return {

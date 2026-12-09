@@ -213,7 +213,7 @@ export function LineChart({
   const [hover, setHover] = useState<number | null>(null);
   const [ref, width] = useWidth(720);
   const all = series.flatMap((s) => s.points);
-  if (all.length < 2) return <p class="muted small">The chart fills in as results come in. One point is recorded every refresh while odds move.</p>;
+  if (new Set(all.map((p) => p.t)).size < 2) return <p class="muted small">The chart fills in as results come in. One point is recorded every refresh while odds move.</p>;
 
   const W = Math.max(240, width);
   const wide = W >= 560;
@@ -226,7 +226,9 @@ export function LineChart({
   const y = (v: number) => padT + (1 - v / yMax) * (H - padT - padB);
   const times = [...new Set(all.map((p) => p.t))].sort((a, b) => a - b);
   const ht = hover != null ? times[hover] : null;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * yMax);
+  // Round gridlines (10%, 20%...) rather than quarters of yMax, which would label 37.5% as "38%".
+  const step = [0.025, 0.05, 0.1, 0.2, 0.25].find((x) => yMax / x <= 5.0001) ?? yMax / 4;
+  const ticks = Array.from({ length: Math.floor(yMax / step + 1e-6) + 1 }, (_, i) => i * step);
   const last = series.map((s) => ({ s, v: s.points.at(-1)?.v ?? 0 })).sort((a, b) => b.v - a.v);
 
   // End labels, nudged apart vertically and kept inside the plot.
@@ -308,7 +310,7 @@ export function LineChart({
         </svg>
         {ht != null && (
           <div class="tooltip" style={tipLeft ? { right: `${W - x(ht) + 12}px` } : { left: `${x(ht) + 12}px` }}>
-            <div class="tt-head">{new Date(ht).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</div>
+            <div class="tt-head">{new Date(ht).toLocaleString(undefined, sameDay ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</div>
             {series
               .map((s) => ({ s, p: s.points.find((q) => q.t === ht) }))
               .filter((r) => r.p)

@@ -75,8 +75,9 @@ function buildGames(s: LeagueState) {
     const a = staticTeam(g.a), b = staticTeam(g.b);
     return side.take === 'W' ? g.result : g.result === a ? b : a;
   };
+  // (A game in the current week only counts once ESPN posts its winner, which also marks it final.)
   for (const g of all) {
-    if (g.period >= s.currentMatchupPeriod) continue;
+    if (g.period > s.currentMatchupPeriod) continue;
     const a = staticTeam(g.a), b = staticTeam(g.b);
     if (a == null || b == null) continue;
     const m = posted(g.period, a, b);
@@ -272,6 +273,10 @@ export function WhatIf({ s }: { s: LeagueState }) {
   const decided = race.length > 2 && race.every((r) => !r.open);
   const settledPair = !decided ? null : tieNote ? race.filter((r) => r.w <= race[cut].w).map((r) => r.id) : race.slice(-2).map((r) => r.id);
   let tbShown = tbIn.length === 2 ? tbIn : settledPair ?? ladderTeams.filter((id) => (tbBase.get(id) ?? 1) > 0);
+  // Once ESPN posts the Toilet Bowl result there's nothing left to pick.
+  const tbGame = s.matchups.find((m) => m.bracket === 'toilet' && m.winnerId != null && m.awayId != null);
+  const tbLoser = tbGame ? (tbGame.winnerId === tbGame.homeId ? tbGame.awayId! : tbGame.homeId) : undefined;
+  if (tbGame) tbShown = [tbGame.homeId, tbGame.awayId!];
   // Keep a loser pick visible (and clearable) even if later picks rule it out.
   if (tbPick != null && !tbShown.includes(tbPick)) tbShown = [...tbShown, tbPick];
 
@@ -350,11 +355,11 @@ export function WhatIf({ s }: { s: LeagueState }) {
               {tieNote && <p class="wi-tie">{tieNote}</p>}
             </div>
             <div class="card wi-game wi-toilet">
-              <div class="wi-game-head"><span class="eyebrow">Who takes the punishment?</span></div>
+              <div class="wi-game-head"><span class="eyebrow">Who takes the punishment?</span><span class="muted">{tbLoser != null ? 'Final' : ''}</span></div>
               {tbShown.map((id) => {
                 const t = teams.get(id)!;
                 return (
-                  <button key={id} class={`wi-team ${tbPick === id ? 'on lose' : tbPick != null ? 'off' : ''}`} onClick={() => setTbPick(tbPick === id ? undefined : id)}>
+                  <button key={id} class={`wi-team ${(tbLoser ?? tbPick) === id ? 'on lose' : (tbLoser ?? tbPick) != null ? 'off' : ''}`} disabled={tbLoser != null} onClick={() => setTbPick(tbPick === id ? undefined : id)}>
                     <TeamLogo team={t} size={24} /><span><span class="wi-seed">{t.seed}</span>{t.name}</span>
                   </button>
                 );

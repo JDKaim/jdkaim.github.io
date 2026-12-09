@@ -1,6 +1,6 @@
 // Builds per-week simulation plans from ESPN roster data.
 import { availability, pairCorr } from './calib.js';
-import { cholesky, type SimPlayer, type Slot, type TeamWeekPlan, type WeekPlan, LINEUP } from './engine.js';
+import { cholesky, fillInId, fits, type SimPlayer, type Slot, type TeamWeekPlan, type WeekPlan, LINEUP } from './engine.js';
 import { POS, playerLine, type Ctx } from './model.js';
 import type { SeasonInfo } from './season.js';
 
@@ -117,10 +117,14 @@ export function buildWeekPlan(o: PlanOptions): WeekPlan {
       for (const pos of FILL_POS) {
         const proj = season.replacement.get(pos);
         if (!proj || proj <= 0) continue;
-        const i = players.length;
-        players.push({ id: -(teamId * 10 + FILL_POS.indexOf(pos) + 1), pos, name: 'Free-agent pickup', team: teamId, nfl: 'FA', base: 0, rest: proj, scale: Math.sqrt(Math.max(proj, 1)), pAvail: 1 });
-        meta.push({ team: teamId, nflGame: null, proTeam: 0 });
-        candidates.push({ i, proj });
+        // One pickup per open slot he could fill (two RBs on bye need two pickups).
+        const need = open.filter((slot) => fits(pos, slot)).length;
+        for (let copy = 0; copy < need; copy++) {
+          const i = players.length;
+          players.push({ id: fillInId(teamId, FILL_POS.indexOf(pos) + 6 * copy), pos, name: 'Free-agent pickup', team: teamId, nfl: 'FA', base: 0, rest: proj, scale: Math.sqrt(Math.max(proj, 1)), pAvail: 1 });
+          meta.push({ team: teamId, nflGame: null, proTeam: 0 });
+          candidates.push({ i, proj });
+        }
       }
     }
     teams[teamId] = { locked, open, candidates: candidates.map((c) => c.i) };

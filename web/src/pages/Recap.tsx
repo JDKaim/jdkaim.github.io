@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Headshot, Section, TeamLogo } from '../components';
 import { pct, teamMap, type LeagueState, type Recap as RecapData, type RecapGame } from '../lib';
 
@@ -28,9 +28,15 @@ export function Recap({ s, week: asked }: { s: LeagueState; week?: number }) {
   const r = data?.week === week ? data.recap : null;
   const game = (id: string | null) => r?.games.find((g) => g.id === id);
 
+  // On narrow screens the week strip scrolls: keep the selected week in view (the latest week sits at the far end).
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = strip.current, a = el?.querySelector<HTMLElement>('a.active');
+    if (el && a) el.scrollLeft = a.offsetLeft - el.offsetLeft - (el.clientWidth - a.offsetWidth) / 2;
+  }, [week, last]);
   const weeks = Array.from({ length: Math.max(0, last) }, (_, i) => i + 1);
   const picker = (
-    <div class="rc-weeks">
+    <div class="rc-weeks" ref={strip}>
       {weeks.map((w) => <a key={w} href={`#/recap/${w}`} class={w === week ? 'active' : ''}>{w >= 14 ? `Wk ${w}` : w}</a>)}
     </div>
   );
@@ -48,7 +54,7 @@ export function Recap({ s, week: asked }: { s: LeagueState; week?: number }) {
   })();
 
   const GameLine = ({ g }: { g: RecapGame }) => {
-    const homeWon = g.homePoints > g.awayPoints;
+    const homeWon = g.homePoints > g.awayPoints, awayWon = g.awayPoints > g.homePoints;
     const Side = ({ id, pts, won, pre }: { id: number; pts: number; won: boolean; pre: number }) => (
       <div class={`rc-side ${won ? 'won' : ''}`}>
         <TeamLogo team={teams.get(id)} size={26} />
@@ -59,9 +65,9 @@ export function Recap({ s, week: asked }: { s: LeagueState; week?: number }) {
     );
     return (
       <a class="card rc-game" href={g.id.startsWith('m') && s.matchups.some((m) => m.id === g.id) ? `#/game/${g.id}` : undefined}>
-        <div class="eyebrow">{g.label}</div>
-        <Side id={g.homeId} pts={g.homePoints} won={homeWon} pre={g.homePre} />
-        <Side id={g.awayId} pts={g.awayPoints} won={!homeWon} pre={1 - g.homePre} />
+        <div class="eyebrow">{g.partial ? `${g.label} · ${g.partial}` : g.label}</div>
+        <Side id={g.homeId} pts={g.homePoints} won={!g.partial && homeWon} pre={g.homePre} />
+        <Side id={g.awayId} pts={g.awayPoints} won={!g.partial && awayWon} pre={1 - g.homePre} />
       </a>
     );
   };

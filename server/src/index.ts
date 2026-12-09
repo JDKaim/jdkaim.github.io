@@ -178,8 +178,10 @@ function siteBase(req: import('node:http').IncomingMessage) {
   return `${proto}://${host}`;
 }
 
-const server = createServer((req, res) => {
+function handle(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
+  // API bodies are gzipped or not depending on the request, so shared caches must key on it.
+  res.setHeader('vary', 'accept-encoding');
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, HEAD' }); return res.end(); }
   let url: URL;
   try { url = new URL(req.url ?? '/', 'http://x'); } catch { res.writeHead(400); return res.end(); }
@@ -283,6 +285,14 @@ const server = createServer((req, res) => {
     return res.end(html);
   }
   res.end(readFileSync(file));
+}
+const server = createServer((req, res) => {
+  // A synchronous throw would otherwise reach the uncaughtException handler and leave this response hanging open.
+  try { handle(req, res); } catch (e) {
+    console.error('request failed:', String((e as any)?.message ?? e));
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  }
 });
 // Drop clients that trickle headers or bodies (slowloris).
 server.headersTimeout = 15_000;

@@ -41,7 +41,8 @@ class Canvas {
   width(f: Font, s: string) { let w = 0; for (const ch of s) w += (f.glyphs[ch] ?? f.glyphs['?'])[2]; return w; }
   fit(f: Font, s: string, max: number) {
     if (this.width(f, s) <= max) return s;
-    let t = s;
+    // Names come from league members; cap the length so trimming one char at a time stays cheap.
+    let t = [...s].slice(0, 100).join('');
     while (t.length > 1 && this.width(f, t + '…') > max) t = t.slice(0, -1);
     return t.trimEnd() + '…';
   }
@@ -88,6 +89,13 @@ const pct = (x: number) => (x >= 0.995 ? '>99%' : x > 0 && x < 0.005 ? '<1%' : `
 const COLORS = ['#f2b84b', '#5aa9ff', '#3ccf91', '#c792ea'].map(hex);
 const WHITE: RGB = [240, 243, 248], MUTED: RGB = [139, 150, 168], TOILET: RGB = hex('#c08a52');
 
+/** Results ESPN has posted: the champion and the Toilet Bowl loser, once their games are over. */
+function settled(s: LeagueState) {
+  const fin = s.matchups.find((m) => m.bracket === 'winners' && m.label === 'Championship' && m.winnerId != null);
+  const tb = s.matchups.find((m) => m.bracket === 'toilet' && m.winnerId != null && m.awayId != null);
+  return { champ: fin?.winnerId ?? null, toiletLoser: tb ? (tb.winnerId === tb.homeId ? tb.awayId : tb.homeId) : null };
+}
+
 export function roundLabel(s: LeagueState) {
   const mp = s.currentMatchupPeriod;
   return mp <= 14 ? 'Quarterfinals' : mp === 15 ? 'Semifinals' : mp === 16 ? 'Championship' : 'Final results';
@@ -98,8 +106,10 @@ export function ogSummary(s: LeagueState) {
   const name = (id: number) => s.teams.find((t) => t.id === id)?.name ?? '?';
   const title = [...s.sim.teams].filter((t) => t.title > 0).sort((a, b) => b.title - a.title).slice(0, 4);
   const tb = [...s.sim.teams].sort((a, b) => b.toiletLoser - a.toiletLoser)[0];
-  const parts = [`Title odds: ${title.map((t) => `${name(t.teamId)} ${pct(t.title)}`).join(', ')}.`];
-  if (tb?.toiletLoser > 0) parts.push(`Toilet Bowl: ${name(tb.teamId)} ${pct(tb.toiletLoser)} to take the punishment.`);
+  const done = settled(s);
+  const parts = [done.champ != null ? `Champion: ${name(done.champ)}.` : `Title odds: ${title.map((t) => `${name(t.teamId)} ${pct(t.title)}`).join(', ')}.`];
+  if (done.toiletLoser != null) parts.push(`Toilet Bowl: ${name(done.toiletLoser)} takes the punishment.`);
+  else if (tb?.toiletLoser > 0) parts.push(`Toilet Bowl: ${name(tb.teamId)} ${pct(tb.toiletLoser)} to take the punishment.`);
   return parts.join(' ');
 }
 
@@ -107,28 +117,31 @@ export function renderOg(s: LeagueState, webDir: string): Buffer {
   const { bg, fonts } = load(webDir);
   const c = new Canvas(bg);
   const name = (id: number) => s.teams.find((t) => t.id === id)?.name ?? '?';
-  c.text(fonts.small, `${roundLabel(s)}  ·  who wins it all?`, 64, 100, MUTED);
+  const done = settled(s);
+  c.text(fonts.small, done.champ != null ? 'Final results  ·  champion crowned' : `${roundLabel(s)}  ·  who wins it all?`, 64, 100, MUTED);
 
-  const title = [...s.sim.teams].filter((t) => t.title > 0).sort((a, b) => b.title - a.title).slice(0, 4);
+  const title = done.champ != null ? [{ teamId: done.champ, title: 1 }]
+    : [...s.sim.teams].filter((t) => t.title > 0).sort((a, b) => b.title - a.title).slice(0, 4);
   const top = title[0]?.title || 1;
   title.forEach((t, i) => {
     const y = 146 + i * 86;
     const col = COLORS[i];
     c.rect(64, y + 8, 10, 30, col, 1, 3);
-    c.text(fonts.name, name(t.teamId), 92, y, WHITE, { max: 820 });
-    c.text(fonts.pct, pct(t.title), W - 64, y - 2, col, { right: true });
+    const p = done.champ != null ? 'Champion' : pct(t.title);
+    c.text(fonts.pct, p, W - 64, y - 2, col, { right: true });
+    c.text(fonts.name, name(t.teamId), 92, y, WHITE, { max: W - 64 - 92 - c.width(fonts.pct, p) - 32 });
     c.rect(92, y + 54, W - 64 - 92, 10, [255, 255, 255], 0.07, 5);
     c.rect(92, y + 54, Math.max(10, (W - 64 - 92) * (t.title / top) * 0.98), 10, col, 0.9, 5);
   });
 
   const tb = [...s.sim.teams].sort((a, b) => b.toiletLoser - a.toiletLoser)[0];
-  if (tb && tb.toiletLoser > 0) {
-    const label = 'Toilet Bowl favorite:';
+  if (done.toiletLoser != null || (tb && tb.toiletLoser > 0)) {
+    const label = done.toiletLoser != null ? 'Toilet Bowl loser:' : 'Toilet Bowl favorite:';
     c.text(fonts.small, label, 64, 508, TOILET);
     const x = 64 + c.width(fonts.small, label) + 12;
-    const p = `${pct(tb.toiletLoser)} to lose`;
+    const p = done.toiletLoser != null ? 'takes the punishment' : `${pct(tb.toiletLoser)} to lose`;
     c.text(fonts.small, p, W - 64, 508, TOILET, { right: true });
-    c.text(fonts.small, name(tb.teamId), x, 508, WHITE, { max: W - 64 - x - c.width(fonts.small, p) - 24 });
+    c.text(fonts.small, name(done.toiletLoser ?? tb.teamId), x, 508, WHITE, { max: W - 64 - x - c.width(fonts.small, p) - 24 });
   }
   return png(c.px);
 }

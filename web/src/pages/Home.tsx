@@ -10,14 +10,20 @@ export function Home({ s }: { s: LeagueState }) {
   const odds = [...s.sim.teams].filter((o) => o.title > 0 || teams.get(o.teamId)!.seed <= 6).sort((a, b) => b.title - a.title);
   const tb = [...s.sim.teams].filter((o) => o.toiletBowl > 0).sort((a, b) => b.toiletLoser - a.toiletLoser);
   const fav = odds[0];
+  // After the final: ESPN's posted results replace the odds talk.
+  const champ = s.matchups.find((m) => m.bracket === 'winners' && m.label === 'Championship' && m.winnerId != null)?.winnerId;
+  const tbGame = s.matchups.find((m) => m.bracket === 'toilet' && m.winnerId != null && m.awayId != null);
+  const tbLoser = tbGame ? (tbGame.winnerId === tbGame.homeId ? tbGame.awayId : tbGame.homeId) : null;
 
   return (
     <>
       <div class="hero">
         <div class="hero-text">
-          <span class="eyebrow">{weekLabel(s.currentMatchupPeriod)} · {roundName(s)}</span>
-          <h1>Who takes the Lunch Lads crown?</h1>
-          {fav && (
+          <span class="eyebrow">{champ != null ? 'Final results' : `${weekLabel(s.currentMatchupPeriod)} · ${roundName(s)}`}</span>
+          <h1>{champ != null ? `${teams.get(champ)?.name} take the Lunch Lads crown` : 'Who takes the Lunch Lads crown?'}</h1>
+          {champ != null ? (
+            tbLoser != null && <p class="lead">At the other end, <b>{teams.get(tbLoser)?.name}</b> lost the Toilet Bowl and take the punishment.</p>
+          ) : fav && (
             <p class="lead">
               <b>{teams.get(fav.teamId)?.name}</b> are the favorites at {pct(fav.title)} after {s.sim.runs.toLocaleString()} simulated playoffs.
               {tb[0] && <> At the other end, <b>{teams.get(tb[0].teamId)?.name}</b> carry a {pct(tb[0].toiletLoser)} chance of losing the Toilet Bowl.</>}

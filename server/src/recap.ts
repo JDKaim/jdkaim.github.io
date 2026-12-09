@@ -9,7 +9,10 @@ import type { HistoryPoint, LeagueState, PlayerLine, Recap, RecapGame, TeamBox }
 const cache = new Map<number, Recap>();
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
-export const matchupPeriodOf = (sp: number) => (sp <= 15 ? sp : 16);
+/** Matchup period of a scoring period: from the posted playoff matchups (the final spans two weeks), else 1:1. */
+const matchupPeriodOf = (sp: number, state: LeagueState) =>
+  state.matchups.find((m) => m.scoringPeriods.includes(sp))?.matchupPeriod ?? (sp <= 15 ? sp : 16);
+const GAME_MS = 4 * 3600_000;
 
 export async function buildRecap(cfg: EspnConfig, store: Store, week: number, state: LeagueState, history: HistoryPoint[]): Promise<Recap | null> {
   const complete = week < state.currentScoringPeriod;
@@ -19,12 +22,25 @@ export async function buildRecap(cfg: EspnConfig, store: Store, week: number, st
 
   const pro = await getPro(cfg, store);
   const ctx: Ctx = { season: cfg.season, pro, live: new Map(), now: Date.now() };
-  const entries = await getBoxEntries(cfg, store, matchupPeriodOf(week), week, true);
-  const boxes = new Map<number, TeamBox>();
-  for (const m of entries) for (const side of [m.home, m.away]) {
-    const re = side?.rosterForCurrentScoringPeriod?.entries;
-    if (re?.length) boxes.set(side.teamId, teamBox(side.teamId, re, week, ctx));
-  }
+  const mp = matchupPeriodOf(week, state);
+  const boxesFor = async (sp: number) => {
+    const out = new Map<number, TeamBox>();
+    for (const m of await getBoxEntries(cfg, store, mp, sp, true)) for (const side of [m.home, m.away]) {
+      const re = side?.rosterForCurrentScoringPeriod?.entries;
+      if (re?.length) out.set(side.teamId, teamBox(side.teamId, re, sp, ctx));
+    }
+    return out;
+  };
+  const entries = await getBoxEntries(cfg, store, mp, week, true);
+  const boxes = await boxesFor(week);
+  // A two-week matchup (the final): its earlier weeks count toward the result, and after its first week it isn't decided yet.
+  const sps = state.matchups.find((m) => m.matchupPeriod === mp)?.scoringPeriods ?? [week];
+  const earlier = new Map<number, number>(); // teamId -> points from this matchup's earlier weeks
+  for (const sp of sps.filter((x) => x < week)) for (const [id, b] of await boxesFor(sp)) earlier.set(id, (earlier.get(id) ?? 0) + b.points);
+  const partial = week < sps[sps.length - 1] ? `after week ${sps.indexOf(week) + 1} of ${sps.length}` : undefined;
+  // This week's NFL games, for picking our odds history: kickoff of the first to the end of the last.
+  const kicks = [...pro.values()].flatMap((t) => (t.games[week] ?? []).map((g) => g.date)).filter((d) => d > 0);
+  const weekStart = kicks.length ? Math.min(...kicks) : 0, weekEnd = kicks.length ? Math.max(...kicks) + GAME_MS : 0;
   const pregameProj = (b: TeamBox) => b.starters.reduce((s, p) => s + p.projected, 0);
   const firstOdds = (id: string) => history.find((h) => h.games?.[id] != null)?.games[id];
 
@@ -40,7 +56,8 @@ export async function buildRecap(cfg: EspnConfig, store: Store, week: number, st
     const hp = pregameProj(h), ap = pregameProj(a);
     const sim = week >= 14 ? firstOdds(id) : undefined;
     games.push({
-      id, label, homeId: h.teamId, awayId: a.teamId, homePoints: h.points, awayPoints: a.points,
+      id, label, partial, homeId: h.teamId, awayId: a.teamId,
+      homePoints: r1(h.points + (earlier.get(h.teamId) ?? 0)), awayPoints: r1(a.points + (earlier.get(a.teamId) ?? 0)),
       homePre: sim ?? phi((hp - ap) / (26 * Math.SQRT2)), preSource: sim != null ? 'sim' : 'projections',
       homeProj: r1(hp), awayProj: r1(ap), homeOptimal: h.optimalPoints, awayOptimal: a.optimalPoints,
     });
@@ -49,14 +66,15 @@ export async function buildRecap(cfg: EspnConfig, store: Store, week: number, st
 
   // Upset: the winner with the lowest pre-game chance.
   let upset: Recap['upset'] = null;
-  for (const g of games) {
+  const decided = games.filter((g) => !g.partial);
+  for (const g of decided) {
     if (g.homePoints === g.awayPoints) continue;
     const homeWon = g.homePoints > g.awayPoints;
     const pre = homeWon ? g.homePre : 1 - g.homePre;
     if (pre < 0.5 && (!upset || pre < upset.pre)) upset = { gameId: g.id, winnerId: homeWon ? g.homeId : g.awayId, loserId: homeWon ? g.awayId : g.homeId, pre };
   }
   const margin = (g: RecapGame) => Math.abs(g.homePoints - g.awayPoints);
-  const byMargin = [...games].sort((x, y) => margin(x) - margin(y));
+  const byMargin = [...decided].sort((x, y) => margin(x) - margin(y));
   const teamsPlayed = [...boxes.values()];
   const byPts = [...teamsPlayed].sort((x, y) => y.points - x.points);
 
@@ -82,24 +100,27 @@ export async function buildRecap(cfg: EspnConfig, store: Store, week: number, st
         if (fits && gain > best) { best = gain; benchStar = bp; benchedFor = st; }
       }
     }
-    return { teamId: b.teamId, left, costly: !!g && b.points < opp && b.optimalPoints > opp, benchStar, benchedFor };
+    // Costly: this week's best lineup alone would have flipped a decided game.
+    const mine = g ? (g.homeId === b.teamId ? g.homePoints : g.awayPoints) : 0;
+    return { teamId: b.teamId, left, costly: !!g && !g.partial && mine < opp && mine + b.optimalPoints - b.points > opp, benchStar, benchedFor };
   }).filter((x) => x.left >= 1).sort((x, y) => Number(y.costly) - Number(x.costly) || y.left - x.left).slice(0, 4);
 
-  // Odds movers and the biggest swing, from our history during this week (playoff era only).
+  // Odds movers and the biggest swing, from our history during this week's NFL games (playoff era only).
   const ids = new Set(games.map((g) => g.id));
-  const during = history.filter((h) => Object.keys(h.games ?? {}).some((k) => ids.has(k)));
+  const inWeek = history.filter((h) => h.t >= weekStart && h.t <= weekEnd);
   const movers: Recap['movers'] = [];
-  if (during.length >= 2) {
-    const first = during[0], last = history[history.indexOf(during[during.length - 1]) + 1] ?? during[during.length - 1];
+  const first = history.findLast((h) => h.t < weekStart) ?? inWeek[0], last = inWeek.at(-1);
+  if (first && last && first !== last && Object.keys(first.games ?? {}).concat(Object.keys(last.games ?? {})).some((k) => ids.has(k))) {
     for (const kind of ['title', 'toilet'] as const) {
-      for (const [id, to] of Object.entries(last[kind])) {
-        const from = first[kind][Number(id)] ?? 0;
-        if (Math.abs(to - from) >= 0.02) movers.push({ teamId: Number(id), kind, from, to });
+      // Teams at 0% aren't stored, so an eliminated team shows up only in the earlier point.
+      for (const id of new Set([...Object.keys(first[kind]), ...Object.keys(last[kind])].map(Number))) {
+        const from = first[kind][id] ?? 0, to = last[kind][id] ?? 0;
+        if (Math.abs(to - from) >= 0.02) movers.push({ teamId: id, kind, from, to });
       }
     }
     movers.sort((x, y) => Math.abs(y.to - y.from) - Math.abs(x.to - x.from));
   }
-  const swings = history.flatMap((h) => h.events ?? []).filter((e) => ids.has(e.matchupId));
+  const swings = inWeek.flatMap((h) => h.events ?? []).filter((e) => ids.has(e.matchupId));
   const swing = swings.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta))[0] ?? null;
 
   const recap: Recap = {

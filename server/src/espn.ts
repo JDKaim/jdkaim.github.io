@@ -17,7 +17,9 @@ export interface EspnConfig {
 
 async function getJson(url: string, cfg: EspnConfig | null, filter?: unknown): Promise<any> {
   const headers: Record<string, string> = { accept: 'application/json' };
-  if (cfg?.espnS2 && cfg?.swid) headers.cookie = `espn_s2=${cfg.espnS2}; SWID=${cfg.swid}`;
+  const u = new URL(url);
+  // Same rule as the image fetcher: cookies only over https to espn.com hosts, whatever the caller passed.
+  if (cfg?.espnS2 && cfg?.swid && u.protocol === 'https:' && isEspnHost(u.hostname)) headers.cookie = `espn_s2=${cfg.espnS2}; SWID=${cfg.swid}`;
   if (filter) headers['x-fantasy-filter'] = JSON.stringify(filter);
   const res = await fetch(url, { headers, signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`ESPN ${res.status} for ${url.split('?')[0]}`);

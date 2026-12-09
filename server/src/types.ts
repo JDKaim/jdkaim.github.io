@@ -157,6 +157,8 @@ export interface LeagueState {
 export interface RecapGame {
   id: string;
   label: string;
+  /** Set for a multi-week matchup that isn't over yet, e.g. 'after week 1 of 2'. Points are the running totals. */
+  partial?: string;
   homeId: number;
   awayId: number;
   homePoints: number;

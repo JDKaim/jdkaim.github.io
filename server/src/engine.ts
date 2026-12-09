@@ -6,6 +6,9 @@ export type Slot = 'QB' | 'RB' | 'WR' | 'TE' | 'FLEX' | 'D/ST' | 'K';
 export const LINEUP: Slot[] = ['QB', 'RB', 'RB', 'WR', 'WR', 'TE', 'FLEX', 'D/ST', 'K'];
 const FLEX_OK = new Set(['RB', 'WR', 'TE']);
 export const fits = (pos: string, slot: Slot) => (slot === 'FLEX' ? FLEX_OK.has(pos) : pos === slot);
+/** Replacement-level free-agent fill-ins get small negative ids (ESPN's D/STs use -16001 and below). */
+export const fillInId = (teamId: number, k: number) => -(teamId * 100 + k + 1);
+export const isFillIn = (id: number) => id < 0 && id > -10000;
 
 export interface SimPlayer {
   id: number;

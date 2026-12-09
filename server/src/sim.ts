@@ -1,7 +1,7 @@
 // Monte Carlo simulation of the rest of the playoffs, consolation ladder and Toilet Bowl,
 // built on the player-level engine (correlated, skewed player scores; availability; lineup choices).
 import type { PairingOdds, Rooting, RootingEntry, SimResult, Team, TeamOdds } from './types.js';
-import { compileWeek, makeRng, sampleWeek, type WeekPlan } from './engine.js';
+import { compileWeek, isFillIn, makeRng, sampleWeek, type WeekPlan } from './engine.js';
 
 export interface SimPlan {
   teams: Team[];
@@ -67,7 +67,7 @@ export function simulate(plan: SimPlan): SimOutput {
   // Run-wide availability draws, one per real player, shared by every week.
   const gIndex = new Map<number, number>();
   plan.weeks.forEach((wk, k) => wk.players.forEach((p, i) => {
-    if (p.id < 0) return;
+    if (isFillIn(p.id)) return;
     if (!gIndex.has(p.id)) gIndex.set(p.id, gIndex.size);
     compiled[k].gidx[i] = gIndex.get(p.id)!;
   }));
@@ -286,7 +286,7 @@ export function simulate(plan: SimPlan): SimOutput {
         const impact = (playoff ? raw : -raw) * ((boomN[i] + bustN[i]) / runs);
         if (Math.abs(impact) < 0.005) continue;
         const p = curPlan.players[i];
-        if (p.id < 0) continue; // free-agent fill-in
+        if (isFillIn(p.id)) continue; // free-agent fill-in (real D/STs have negative ids too)
         entries.push({ playerId: p.id, name: p.name ?? '', pos: p.pos, nfl: p.nfl ?? '', fantasyTeamId: p.team ?? 0, impact: Math.round(impact * 1000) / 1000 });
       }
       if (playoff && champ[t] === 0) continue;
