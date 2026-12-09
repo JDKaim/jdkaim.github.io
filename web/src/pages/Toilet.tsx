@@ -35,7 +35,8 @@ export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[]
     h.pf += m.homePoints; a.pf += m.awayPoints;
     if (m.winnerId === m.homeId) { h.w++; a.l++; } else if (m.winnerId === m.awayId) { a.w++; h.l++; }
   }
-  const standings = [...ladder].sort((a, b) => rec.get(a.id)!.w - rec.get(b.id)!.w || rec.get(a.id)!.pf - rec.get(b.id)!.pf);
+  // Best first, so the bottom two rows are the current Toilet Bowl spots.
+  const standings = [...ladder].sort((a, b) => rec.get(b.id)!.w - rec.get(a.id)!.w || rec.get(b.id)!.pf - rec.get(a.id)!.pf);
 
   const series = ranked.slice(0, 5).map((t, i) => ({
     name: t.name,
@@ -156,8 +157,8 @@ export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[]
           <thead><tr><th>#</th><th>Team</th><th class="num">W-L</th><th class="num">PF</th><th class="num">Worst record</th><th class="num">Toilet Bowl</th></tr></thead>
           <tbody>
             {standings.map((t, i) => (
-              <tr key={t.id} class={i === 1 ? 'cutline' : ''}>
-                <td>{12 - (standings.length - 1 - i)}</td>
+              <tr key={t.id} class={i === standings.length - 3 ? 'cutline' : ''}>
+                <td>{7 + i}</td>
                 <td><Name id={t.id} /></td>
                 <td class="num">{rec.get(t.id)!.w}-{rec.get(t.id)!.l}</td>
                 <td class="num">{pts(rec.get(t.id)!.pf)}</td>
