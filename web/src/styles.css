@@ -488,3 +488,4 @@ td .down { color: var(--bad); font-weight: 700; }
 .rc-side { display: flex; align-items: center; gap: 10px; min-width: 0; opacity: 0.6; }
 .rc-side.won { opacity: 1; }
 .rc-pts { flex: none; font-variant-numeric: tabular-nums; font-size: 17px; }
+.stale-banner { margin: 0 0 16px; padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(242, 184, 75, 0.45); background: rgba(242, 184, 75, 0.1); font-size: 14px; }

@@ -43,7 +43,12 @@ function App() {
           </div>
         )}
       </nav>
-      <main class="main">{body}</main>
+      <main class="main">
+        {s && Date.now() - s.updatedAt > 30 * 60_000 && (
+          <div class="stale-banner">Live updates are paused: the last successful refresh was {ago(s.updatedAt)}. Odds and scores may be out of date.</div>
+        )}
+        {body}
+      </main>
       <footer class="footer muted small">
         Data from ESPN Fantasy, refreshed every 5 minutes. Odds are simulations for fun, not financial advice.
       </footer>

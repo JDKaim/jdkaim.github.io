@@ -40,10 +40,13 @@ For frontend work, run `npm run dev:web` alongside the server (Vite proxies `/ap
 
 ## Deploy (Azure App Service)
 
-1. Create a **Linux** Web App, runtime **Node 22 LTS**, plan **Basic B1 or higher**.
-2. Configuration → General settings: **Always On = On**, startup command `node dist/server/index.js`.
-3. Configuration → Application settings: `ESPN_S2`, `SWID`, `LEAGUE_ID=2119738`, `SEASON=2026`, `PUBLIC_URL=https://playoffs.jdkaim.com` (used for link-preview URLs instead of trusting the Host header), `SCM_DO_BUILD_DURING_DEPLOYMENT=false`.
-4. Download the publish profile. In GitHub: add secret `AZURE_WEBAPP_PUBLISH_PROFILE` and repository variable `AZURE_WEBAPP_NAME`. Pushes to `main` deploy automatically.
+1. Create a **Linux** Web App, runtime **Node 22 LTS**, plan **Basic B1 or higher** (one instance).
+2. Settings → Configuration → General settings: **Always On = On**, **HTTPS Only = On**, startup command `node dist/server/index.js`.
+3. Settings → Environment variables (application settings): `ESPN_S2`, `SWID`, `LEAGUE_ID=2119738`, `SEASON=2026`, `PUBLIC_URL=https://playoffs.jdkaim.com` (used for link-preview URLs instead of trusting the Host header), `SCM_DO_BUILD_DURING_DEPLOYMENT=false`. Data goes to `/home/data` automatically.
+4. Monitoring → Health check: path `/healthz`. It answers 503 before the first poll and whenever ESPN hasn't answered for 30 minutes (for example expired cookies), so Azure restarts a hung app and an availability alert on it will email you.
+5. Download the publish profile. In GitHub: add secret `AZURE_WEBAPP_PUBLISH_PROFILE` and repository variable `AZURE_WEBAPP_NAME`. Pushes to `main` deploy automatically (Actions → re-run to deploy the current build right away).
+
+The ESPN cookies give full access to the account they come from. Ideally use cookies from a separate ESPN account that has only joined the league, and keep them only in the App Service settings.
 
 ### Custom domain (GoDaddy)
 

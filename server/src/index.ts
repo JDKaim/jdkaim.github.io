@@ -11,6 +11,7 @@ import type { HistoryPoint, LeagueState, Recap, SwingEvent } from './types.js';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const POLL_MS = Number(process.env.POLL_MINUTES ?? 5) * 60_000;
+const STALE_MS = Math.max(30 * 60_000, POLL_MS * 4);
 // App Service keeps /home across restarts; locally use ./data.
 const DATA_DIR = process.env.DATA_DIR ?? (process.env.WEBSITE_SITE_NAME ? '/home/data' : resolve('data'));
 const WEB_DIR = resolve(process.env.WEB_DIR ?? 'dist/web');
@@ -243,7 +244,12 @@ const server = createServer((req, res) => {
       res.writeHead(500); return res.end();
     }
   }
-  if (url.pathname === '/healthz') return json({ ok: !!state, updatedAt: state?.updatedAt ?? null, error: lastError });
+  if (url.pathname === '/healthz') {
+    // Unhealthy (503) before the first successful poll or when ESPN hasn't answered for 30 minutes
+    // (for example expired cookies), so Azure's health check and availability alerts notice.
+    const fresh = !!state && Date.now() - state.updatedAt < STALE_MS;
+    return json({ ok: fresh, updatedAt: state?.updatedAt ?? null, error: lastError }, fresh ? 200 : 503);
+  }
 
   // Static files with SPA fallback.
   let rel: string;
