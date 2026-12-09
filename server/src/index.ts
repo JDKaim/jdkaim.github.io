@@ -24,7 +24,7 @@ const cfg = {
   espnS2: process.env.ESPN_S2,
   swid: process.env.SWID,
 };
-if (!cfg.espnS2 || !cfg.swid) console.warn('ESPN_S2 / SWID not set: private leagues will fail to load.');
+if (!cfg.espnS2 || !cfg.swid) console.log('ESPN_S2 / SWID not set: reading the league as public (custom logos come from web/public/logos).');
 
 const store = makeStore(DATA_DIR);
 const historyFile = join(DATA_DIR, 'history.json');
@@ -45,7 +45,18 @@ let state: LeagueState | null = null;
 let stateGz: Buffer | null = null;
 let lastError: string | null = null;
 let polling = false;
-// Custom team logos live behind ESPN's login, so the server fetches them with the league cookies.
+// Custom team logos live behind ESPN's login even for public leagues. Copies saved in web/public/logos
+// (manifest.json maps team id -> the ESPN URL they came from) are served while that URL is unchanged,
+// so no cookies are needed; anything else is fetched (with cookies only if they are configured).
+let bundledLogos: Record<string, { src: string; file: string; type: string }> | null = null;
+function bundledLogo(id: number, src: string) {
+  try {
+    bundledLogos ??= JSON.parse(readFileSync(join(WEB_DIR, 'logos', 'manifest.json'), 'utf8'));
+  } catch { bundledLogos = {}; }
+  const b = bundledLogos![String(id)];
+  if (!b || b.src !== src || !/^\d+\.(png|jpg|gif|webp)$/.test(b.file)) return null;
+  try { return { type: b.type, body: readFileSync(join(WEB_DIR, 'logos', b.file)) }; } catch { return null; }
+}
 const logoSources = new Map<number, string>();
 const logoCache = new Map<number, { at: number; img: { type: string; body: Buffer } | null }>();
 const logoJobs = new Map<number, Promise<{ type: string; body: Buffer } | null>>();
@@ -56,6 +67,8 @@ function getLogo(id: number) {
   if (hit && Date.now() - hit.at < (hit.img ? 12 * 3600_000 : 600_000)) return Promise.resolve(hit.img);
   const src = logoSources.get(id);
   if (!src) return Promise.resolve(null);
+  const saved = bundledLogo(id, src);
+  if (saved) { logoCache.set(id, { at: Date.now(), img: saved }); return Promise.resolve(saved); }
   let job = logoJobs.get(id);
   if (!job) {
     job = fetchImage(src, cfg)

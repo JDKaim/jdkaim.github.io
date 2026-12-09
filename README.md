@@ -6,7 +6,7 @@ Live playoff and Toilet Bowl tracker for ESPN league 2119738: championship odds,
 
 One Node 22 process (no runtime dependencies):
 
-- **Poller** (`server/src/league.ts`): every 5 minutes pulls league settings, matchups, rosters and box scores from ESPN's fantasy API (with the `espn_s2`/`SWID` cookies) plus NFL game clocks from ESPN's public scoreboard.
+- **Poller** (`server/src/league.ts`): every 5 minutes pulls league settings, matchups, rosters and box scores from ESPN's fantasy API (the league is public; `espn_s2`/`SWID` cookies are used only if set) plus NFL game clocks from ESPN's public scoreboard.
 - **Simulation** (`server/src/sim.ts`, `engine.ts`, `plan.ts`): 60,000 Monte Carlo runs (on a worker thread, fixed seed) of the rest of the bracket, the 5th/3rd place games, the fixed consolation ladder and the Toilet Bowl. Every rostered player is simulated individually:
   - mean = ESPN's weekly projection (future weeks: rest-of-season average x opponent's points allowed to the position),
   - misses drawn from this league's empirical miss distribution by position (`calib.ts`, regenerate with `dist/server/calibrate.js`), scaled by each player's own volatility (`season.ts`),
@@ -29,7 +29,7 @@ No database. State is rebuilt from ESPN on every poll. Two kinds of small files 
 ## Run locally
 
 ```sh
-cp .env.example .env   # fill in ESPN_S2 and SWID
+cp .env.example .env   # ESPN_S2/SWID only if the league is private
 npm ci
 npm run build
 npm run dev:server     # http://localhost:8080
@@ -42,11 +42,11 @@ For frontend work, run `npm run dev:web` alongside the server (Vite proxies `/ap
 
 1. Create a **Linux** Web App, runtime **Node 22 LTS**, plan **Basic B1 or higher** (one instance).
 2. Settings → Configuration → General settings: **Always On = On**, **HTTPS Only = On**, startup command `node dist/server/index.js`.
-3. Settings → Environment variables (application settings): `ESPN_S2`, `SWID`, `LEAGUE_ID=2119738`, `SEASON=2026`, `PUBLIC_URL=https://playoffs.jdkaim.com` (used for link-preview URLs instead of trusting the Host header), `SCM_DO_BUILD_DURING_DEPLOYMENT=false`. Data goes to `/home/data` automatically.
-4. Monitoring → Health check: path `/healthz`. It answers 503 before the first poll and whenever ESPN hasn't answered for 30 minutes (for example expired cookies), so Azure restarts a hung app and an availability alert on it will email you.
+3. Settings → Environment variables (application settings): `LEAGUE_ID=2119738`, `SEASON=2026`, `PUBLIC_URL=https://playoffs.jdkaim.com` (used for link-preview URLs instead of trusting the Host header), `SCM_DO_BUILD_DURING_DEPLOYMENT=false`. Data goes to `/home/data` automatically.
+4. Monitoring → Health check: path `/healthz`. It answers 503 before the first poll and whenever ESPN hasn't answered for 30 minutes (for example an ESPN outage, or expired cookies if the league goes private), so Azure restarts a hung app and an availability alert on it will email you.
 5. Download the publish profile. In GitHub: add secret `AZURE_WEBAPP_PUBLISH_PROFILE` and repository variable `AZURE_WEBAPP_NAME`. Pushes to `main` deploy automatically (Actions → re-run to deploy the current build right away).
 
-The ESPN cookies give full access to the account they come from. Ideally use cookies from a separate ESPN account that has only joined the league, and keep them only in the App Service settings.
+The league is set to public on ESPN, so no ESPN login is needed. Custom team logos (which ESPN keeps behind a login even for public leagues) are saved in `web/public/logos`, with `manifest.json` mapping each team to the ESPN image it came from; if a team uploads a new logo it shows initials until the file is refreshed. `ESPN_S2`/`SWID` are optional and only needed if the league goes private again: they give full access to the account they come from, so keep them only in the App Service settings.
 
 ### Custom domain (GoDaddy)
 
