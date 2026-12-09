@@ -4,9 +4,10 @@ Live playoff and Toilet Bowl tracker for ESPN league 2119738: championship odds,
 
 ## How it works
 
-One Node 22 process (no runtime dependencies):
+A static site at **https://www.jdkaim.com/playoffs/**, part of the jdkaim.github.io repo (this folder is `_playoffs/`, which Jekyll skips). There is no server: a GitHub Actions workflow polls ESPN, runs the simulation and publishes JSON files next to the page.
 
-- **Poller** (`server/src/league.ts`): every 5 minutes pulls league settings, matchups, rosters and box scores from ESPN's fantasy API (the league is public; `espn_s2`/`SWID` cookies are used only if set) plus NFL game clocks from ESPN's public scoreboard.
+- **Workflow** (`.github/workflows/pages.yml` at the repo root): runs on every push to `master`, by hand, and every 5 minutes. A scheduled run first asks `scripts/gate.mjs` whether to publish: every run during NFL game windows (30 minutes before kickoff to 90 after), hourly otherwise, daily once the title and the Toilet Bowl are decided. When it publishes it builds this app, runs `publish`, builds the Jekyll site and deploys both to GitHub Pages together.
+- **Publish** (`server/src/publish.ts`): one ESPN poll (`league.ts`: league settings, matchups, rosters and box scores from ESPN's fantasy API, NFL game clocks from ESPN's public scoreboard) and one simulation, then writes `data/state.json`, `history.json`, `scenarios.json`, `meta.json`, `recap-<week>.json` and `og.png`, and bakes the live odds into `index.html`'s link-preview tags. If ESPN fails, the run fails and nothing is deployed: the last good data stays up and the page shows its stale-data banner.
 - **Simulation** (`server/src/sim.ts`, `engine.ts`, `plan.ts`): 60,000 Monte Carlo runs (on a worker thread, fixed seed) of the rest of the bracket, the 5th/3rd place games, the fixed consolation ladder and the Toilet Bowl. Every rostered player is simulated individually:
   - mean = ESPN's weekly projection (future weeks: rest-of-season average x opponent's points allowed to the position),
   - misses drawn from this league's empirical miss distribution by position (`calib.ts`, regenerate with `dist/server/calibrate.js`), scaled by each player's own volatility (`season.ts`),
@@ -14,50 +15,32 @@ One Node 22 process (no runtime dependencies):
   - availability by injury status, with managers subbing their best backup; this week's lineups stand, later weeks use the best projected lineup,
   - live games keep scored points and only randomize the unplayed share by game clock.
 - **Backtest** (`server/src/backtest.ts`): replays Weeks 1–13 with pregame info only; writes `data/backtest.json`.
-- **API**: `GET /api/state` (everything the page needs), `GET /api/history` (odds over time), `GET /healthz`.
-- **Web** (`web/`): Preact + Vite, built into `dist/web` and served by the same process.
-
-Credentials stay on the server. The browser only sees team names, scores and odds.
+- **Web** (`web/`): Preact + Vite, built with relative paths and hash routes so it works under `/playoffs/`. It checks for new data every minute.
 
 ### Storage
 
-No database. State is rebuilt from ESPN on every poll. Two kinds of small files go to `DATA_DIR` (`/home/data` on App Service, which survives restarts):
-
-- `history.json`: odds snapshots for the "over time" charts (capped at 6,000 points)
-- `box-<period>-<week>.json`: cached box scores for completed weeks
+No database. The workflow keeps `data/` (odds history, previous state, built recaps) in the Actions cache from run to run; if the cache is gone, `publish` seeds the history and recaps from the live site, so they survive. Box scores are refetched from ESPN each run.
 
 ## Run locally
 
 ```sh
-cp .env.example .env   # ESPN_S2/SWID only if the league is private
 npm ci
 npm run build
-npm run dev:server     # http://localhost:8080
-npm run sim:check      # print the current odds to the console
+npm run dev:data   # one poll + simulation, written to web/public/data
+npm run dev:web    # http://localhost:5173
+npm run sim:check  # print the current odds to the console
 ```
 
-For frontend work, run `npm run dev:web` alongside the server (Vite proxies `/api`).
+To check a production build: `npm run build && npm run publish:site`, then serve `dist/web` with any static file server.
 
-## Deploy (Azure App Service)
+## Hosting (GitHub Pages)
 
-1. Create a **Linux** Web App, runtime **Node 22 LTS**, plan **Basic B1 or higher** (one instance).
-2. Settings → Configuration → General settings: **Always On = On**, **HTTPS Only = On**, startup command `node dist/server/index.js`.
-3. Settings → Environment variables (application settings): `LEAGUE_ID=2119738`, `SEASON=2026`, `PUBLIC_URL=https://playoffs.jdkaim.com` (used for link-preview URLs instead of trusting the Host header), `SCM_DO_BUILD_DURING_DEPLOYMENT=false`. Data goes to `/home/data` automatically.
-4. Monitoring → Health check: path `/healthz`. It answers 503 before the first poll and whenever ESPN hasn't answered for 30 minutes (for example an ESPN outage, or expired cookies if the league goes private), so Azure restarts a hung app and an availability alert on it will email you.
-5. Download the publish profile. In GitHub: add secret `AZURE_WEBAPP_PUBLISH_PROFILE` and repository variable `AZURE_WEBAPP_NAME`. Pushes to `main` deploy automatically (Actions → re-run to deploy the current build right away).
+1. The repo's **Settings → Actions → General** must allow workflows (forks start with them off).
+2. **Settings → Pages → Build and deployment → Source: GitHub Actions.** Switching back to "Deploy from a branch" (`master`, `/`) returns jdkaim.com to GitHub's legacy Jekyll build, without the playoffs app.
+3. GitHub emails you when a scheduled run fails (it notifies the account that last changed the workflow's schedule).
+4. To stop updates after the season, disable the workflow in the Actions tab (the gate already drops to one run a day once everything is decided).
 
-The league is set to public on ESPN, so no ESPN login is needed. Custom team logos (which ESPN keeps behind a login even for public leagues) are saved in `web/public/logos`, with `manifest.json` mapping each team to the ESPN image it came from; if a team uploads a new logo it shows initials until the file is refreshed. `ESPN_S2`/`SWID` are optional and only needed if the league goes private again: they give full access to the account they come from, so keep them only in the App Service settings.
-
-### Custom domain (GoDaddy)
-
-In App Service → Custom domains → Add, choose `playoffs.jdkaim.com`. In GoDaddy DNS add:
-
-| Type | Name | Value |
-|---|---|---|
-| CNAME | `playoffs` | `<app-name>.azurewebsites.net` |
-| TXT | `asuid.playoffs` | the Custom Domain Verification ID shown by Azure |
-
-Then validate, and add a free **App Service Managed Certificate** with an SNI SSL binding.
+The league is public on ESPN, so no ESPN login is needed. Custom team logos uploaded to ESPN sit behind a login even for public leagues, so copies are saved in `web/public/logos`, with `manifest.json` mapping each team to the ESPN image it came from; if a team uploads a new logo it shows initials until the file is refreshed. If the league goes private again, add the `espn_s2` and `SWID` cookie values as repository secrets `ESPN_S2` and `SWID` (Actions logs are public, so never print them).
 
 ## Rules modeled
 

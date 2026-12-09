@@ -14,7 +14,7 @@ description: My Website
 url: "http://jdkaim.com"
 
 # baseurl should be an empty string
-#baseurl: ""
+baseurl: ""
 
 # --- Navigation bar options --- #
 
@@ -207,6 +207,7 @@ exclude:
   - LICENSE
   - README.md
   - Vagrantfile
+  - _playoffs  # Lunch Lads Playoffs source: built by .github/workflows/pages.yml into /playoffs
 
 # prose.io config
 prose:
