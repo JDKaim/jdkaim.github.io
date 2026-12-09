@@ -90,7 +90,7 @@ const COLORS = ['#f2b84b', '#5aa9ff', '#3ccf91', '#c792ea'].map(hex);
 const WHITE: RGB = [240, 243, 248], MUTED: RGB = [139, 150, 168], TOILET: RGB = hex('#c08a52');
 
 /** Results ESPN has posted: the champion and the Toilet Bowl loser, once their games are over. */
-function settled(s: LeagueState) {
+export function settled(s: LeagueState) {
   const fin = s.matchups.find((m) => m.bracket === 'winners' && m.label === 'Championship' && m.winnerId != null);
   const tb = s.matchups.find((m) => m.bracket === 'toilet' && m.winnerId != null && m.awayId != null);
   return { champ: fin?.winnerId ?? null, toiletLoser: tb ? (tb.winnerId === tb.homeId ? tb.awayId : tb.homeId) : null };

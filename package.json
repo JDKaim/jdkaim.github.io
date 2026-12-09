@@ -9,10 +9,10 @@
     "build": "npm run build:server && npm run build:web",
     "build:server": "tsc -p server/tsconfig.json",
     "build:web": "vite build web",
+    "dev:data": "node --env-file-if-exists=.env dist/server/publish.js --out web/public",
     "dev:web": "vite web",
-    "dev:server": "node --env-file=.env --watch dist/server/index.js",
-    "start": "node dist/server/index.js",
-    "sim:check": "node --env-file=.env dist/server/cli.js"
+    "publish:site": "node --env-file-if-exists=.env dist/server/publish.js",
+    "sim:check": "node --env-file-if-exists=.env dist/server/cli.js"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",

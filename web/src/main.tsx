@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { ago, roundName, useLeague, useRoute } from './lib';
+import { ago, roundName, useLeague, useRoute, type LeagueState } from './lib';
 import { Home } from './pages/Home';
 import { Odds } from './pages/Odds';
 import { Toilet } from './pages/Toilet';
@@ -8,6 +8,14 @@ import { TeamPage } from './pages/TeamPage';
 import { WhatIf } from './pages/WhatIf';
 import { Recap } from './pages/Recap';
 import './styles.css';
+
+const MIN = 60_000;
+/** Data goes stale after 45 minutes during NFL games and three hours otherwise (it's republished hourly then). */
+function stale(s: LeagueState) {
+  const now = Date.now();
+  const inGame = (s.gameWindows ?? []).some(([a, b]) => now >= a - 30 * MIN && now <= b + 90 * MIN);
+  return now - s.updatedAt > (inGame ? 45 : 180) * MIN;
+}
 
 function App() {
   const { state: s, history, error } = useLeague();
@@ -28,7 +36,7 @@ function App() {
   return (
     <>
       <nav class="nav">
-        <a class="brand" href="#/"><img src="/favicon.svg" width={28} height={28} alt="" /> <span>Lunch Lads <b>Playoffs</b></span></a>
+        <a class="brand" href="#/"><img src="favicon.svg" width={28} height={28} alt="" /> <span>Lunch Lads <b>Playoffs</b></span></a>
         <div class="nav-links">
           <a href="#/" class={tab === '' ? 'active' : ''}>Home</a>
           <a href="#/odds" class={tab === 'odds' ? 'active' : ''}>Odds</a>
@@ -44,13 +52,13 @@ function App() {
         )}
       </nav>
       <main class="main">
-        {s && Date.now() - s.updatedAt > 30 * 60_000 && (
+        {s && stale(s) && (
           <div class="stale-banner">Live updates are paused: the last successful refresh was {ago(s.updatedAt)}. Odds and scores may be out of date.</div>
         )}
         {body}
       </main>
       <footer class="footer muted small">
-        Data from ESPN Fantasy, refreshed every 5 minutes. Odds are simulations for fun, not financial advice.
+        Data from ESPN Fantasy, refreshed every few minutes during NFL games and hourly otherwise. Odds are simulations for fun, not financial advice.
       </footer>
     </>
   );

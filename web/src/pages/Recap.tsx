@@ -1,28 +1,28 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Headshot, Section, TeamLogo } from '../components';
-import { pct, teamMap, type LeagueState, type Recap as RecapData, type RecapGame } from '../lib';
+import { dataUrl, pct, teamMap, type LeagueState, type Recap as RecapData, type RecapGame } from '../lib';
 
 const f1 = (x: number) => (x < 0 ? '−' : '') + Math.abs(x).toFixed(1);
 const signed = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(1)}`;
 
-function useRecap(week: number) {
+function useRecap(week: number, updatedAt: number) {
   const [data, setData] = useState<{ week: number; recap: RecapData | null; error?: string } | null>(null);
   useEffect(() => {
     let live = true;
     setData(null);
-    fetch(`/api/recap?week=${week}`)
-      .then(async (r) => ({ ok: r.ok, body: await r.json() }))
-      .then(({ ok, body }) => live && setData({ week, recap: ok ? body : null, error: ok ? undefined : body?.error }))
+    fetch(dataUrl(`recap-${week}.json`, updatedAt))
+      .then(async (r) => ({ ok: r.ok, body: r.ok ? await r.json() : null }))
+      .then(({ ok, body }) => live && setData({ week, recap: body, error: ok ? undefined : 'No recap for that week yet.' }))
       .catch(() => live && setData({ week, recap: null, error: 'Could not load this recap.' }));
     return () => { live = false; };
-  }, [week]);
+  }, [week, updatedAt]);
   return data;
 }
 
 export function Recap({ s, week: asked }: { s: LeagueState; week?: number }) {
   const last = s.currentScoringPeriod - 1;
   const week = asked && asked >= 1 && asked <= last ? asked : last;
-  const data = useRecap(week);
+  const data = useRecap(week, s.updatedAt);
   const teams = teamMap(s);
   const name = (id: number) => teams.get(id)?.name ?? '?';
   const r = data?.week === week ? data.recap : null;

@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Section, TeamLogo } from '../components';
-import { pct, teamMap, weekLabel, type LeagueState, type Team } from '../lib';
+import { dataUrl, pct, teamMap, weekLabel, type LeagueState, type Team } from '../lib';
 
 type Scenario = { ids: number[]; period: number; runs: Uint32Array; toilet: Uint8Array | null };
 
 function useScenario(updatedAt: number) {
   const [sc, setSc] = useState<Scenario | null>(null);
   useEffect(() => {
-    fetch('/api/scenarios')
+    fetch(dataUrl('scenarios.json', updatedAt))
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!d?.data) return;

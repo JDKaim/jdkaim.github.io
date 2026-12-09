@@ -5,7 +5,10 @@ export type { HistoryPoint, LeagueState, Matchup, Recap, RecapGame, Team };
 
 const REFRESH_MS = 60_000;
 
-/** Polls the API every minute (the server itself refreshes from ESPN every 5). */
+/** A published data file. The query, new every minute, gets past browser and CDN caches. */
+export const dataUrl = (file: string, v: number = Math.floor(Date.now() / REFRESH_MS)) => `data/${file}?v=${v}`;
+
+/** Checks for new data every minute. The data is republished every few minutes during NFL games and hourly otherwise. */
 export function useLeague() {
   const [state, setState] = useState<LeagueState | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
@@ -14,7 +17,7 @@ export function useLeague() {
     let alive = true;
     const load = async () => {
       try {
-        const [s, h] = await Promise.all([fetch('/api/state'), fetch('/api/history')]);
+        const [s, h] = await Promise.all([fetch(dataUrl('state.json')), fetch(dataUrl('history.json'))]);
         if (!s.ok) throw new Error((await s.json().catch(() => ({}))).error ?? `HTTP ${s.status}`);
         const data = await s.json();
         const hist = h.ok ? await h.json() : [];
