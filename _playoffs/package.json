@@ -1,0 +1,24 @@
+{
+  "name": "lunch-lads-playoffs",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build:server && npm run build:web",
+    "build:server": "tsc -p server/tsconfig.json",
+    "build:web": "vite build web",
+    "dev:data": "node --env-file-if-exists=.env dist/server/publish.js --out web/public",
+    "dev:web": "vite web",
+    "publish:site": "node --env-file-if-exists=.env dist/server/publish.js",
+    "sim:check": "node --env-file-if-exists=.env dist/server/cli.js"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^22.20.7",
+    "preact": "^11.3.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
+  }
+}

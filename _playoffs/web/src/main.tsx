@@ -1,0 +1,67 @@
+import { render } from 'preact';
+import { ago, roundName, useLeague, useRoute, type LeagueState } from './lib';
+import { Home } from './pages/Home';
+import { Odds } from './pages/Odds';
+import { Toilet } from './pages/Toilet';
+import { Game } from './pages/Game';
+import { TeamPage } from './pages/TeamPage';
+import { WhatIf } from './pages/WhatIf';
+import { Recap } from './pages/Recap';
+import './styles.css';
+
+const MIN = 60_000;
+/** Data goes stale after 45 minutes during NFL games and three hours otherwise (it's republished hourly then). */
+function stale(s: LeagueState) {
+  const now = Date.now();
+  const inGame = (s.gameWindows ?? []).some(([a, b]) => now >= a - 30 * MIN && now <= b + 90 * MIN);
+  return now - s.updatedAt > (inGame ? 45 : 180) * MIN;
+}
+
+function App() {
+  const { state: s, history, error } = useLeague();
+  const route = useRoute();
+  const tab = route[0] ?? '';
+
+  let body;
+  if (!s) {
+    body = error ? <div class="loading">Couldn't load the league right now ({error}). Retrying…</div> : <div class="loading"><div class="spinner" />Loading the league…</div>;
+  } else if (tab === 'odds') body = <Odds s={s} history={history} />;
+  else if (tab === 'toilet') body = <Toilet s={s} history={history} />;
+  else if (tab === 'whatif') body = <WhatIf s={s} />;
+  else if (tab === 'recap') body = <Recap s={s} week={route[1] ? Number(route[1]) : undefined} />;
+  else if (tab === 'game' && route[1]) body = <Game s={s} history={history} id={route[1]} />;
+  else if (tab === 'team' && route[1]) body = <TeamPage s={s} history={history} id={Number(route[1])} />;
+  else body = <Home s={s} />;
+
+  return (
+    <>
+      <nav class="nav">
+        <a class="brand" href="#/"><img src="favicon.svg" width={28} height={28} alt="" /> <span>Lunch Lads <b>Playoffs</b></span></a>
+        <div class="nav-links">
+          <a href="#/" class={tab === '' ? 'active' : ''}>Home</a>
+          <a href="#/odds" class={tab === 'odds' ? 'active' : ''}>Odds</a>
+          <a href="#/toilet" class={tab === 'toilet' ? 'active' : ''}>Toilet Bowl</a>
+          <a href="#/recap" class={tab === 'recap' ? 'active' : ''}>Recap</a>
+          <a href="#/whatif" class={tab === 'whatif' ? 'active' : ''}>What if</a>
+        </div>
+        {s && (
+          <div class="nav-status">
+            {s.liveNow && <span class="pill live sm"><span class="dot" />Live</span>}
+            <span class="muted small" title={new Date(s.updatedAt).toLocaleString()}>{roundName(s)} · updated {ago(s.updatedAt)}</span>
+          </div>
+        )}
+      </nav>
+      <main class="main">
+        {s && stale(s) && (
+          <div class="stale-banner">Live updates are paused: the last successful refresh was {ago(s.updatedAt)}. Odds and scores may be out of date.</div>
+        )}
+        {body}
+      </main>
+      <footer class="footer muted small">
+        Data from ESPN Fantasy, refreshed every few minutes during NFL games and hourly otherwise. Odds are simulations for fun, not financial advice.
+      </footer>
+    </>
+  );
+}
+
+render(<App />, document.getElementById('app')!);

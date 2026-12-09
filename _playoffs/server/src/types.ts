@@ -1,0 +1,193 @@
+// Shared shapes between the server (which builds them) and the web app (which renders them).
+
+export type Pos = 'QB' | 'RB' | 'WR' | 'TE' | 'K' | 'D/ST' | 'OTHER';
+export type GameState = 'pre' | 'live' | 'final' | 'bye' | 'none';
+
+export interface Team {
+  id: number;
+  name: string;
+  abbrev: string;
+  logo: string;
+  seed: number; // final regular season rank / playoff seed (1-12)
+  wins: number;
+  losses: number;
+  ties: number;
+  pointsFor: number;
+  pointsAgainst: number;
+}
+
+export interface PlayerLine {
+  id: number;
+  name: string;
+  pos: Pos;
+  slot: string; // QB, RB, WR, TE, FLEX, D/ST, K, Bench, IR
+  starter: boolean;
+  proTeam: string; // NFL abbrev, e.g. KC
+  opponent: string | null; // e.g. "@LV" or "vs DEN"
+  headshot: string;
+  teamLogo: string;
+  injuryStatus: string | null;
+  projected: number; // ESPN pregame projection for this scoring period
+  points: number; // actual so far
+  liveProjected: number; // points + remaining share of projection
+  game: { state: GameState; detail: string; kickoff: number | null; fracRemaining: number };
+}
+
+export interface TeamBox {
+  teamId: number;
+  scoringPeriod: number;
+  points: number;
+  projected: number; // live projected total for starters
+  starters: PlayerLine[];
+  bench: PlayerLine[];
+  benchPoints: number;
+  optimalPoints: number; // best possible lineup score with the actual points (complete periods only meaningful)
+  playersLeft: number;
+  playersLive: number;
+}
+
+export type Bracket = 'winners' | 'consolation' | 'toilet' | 'placement' | 'regular';
+
+export interface Matchup {
+  id: string; // e.g. "14-1v10" or ESPN schedule id
+  matchupPeriod: number;
+  scoringPeriods: number[];
+  bracket: Bracket;
+  label: string; // "Quarterfinal", "Semifinal", "Championship", "Toilet Bowl", "Consolation"...
+  homeId: number;
+  awayId: number | null;
+  homePoints: number;
+  awayPoints: number;
+  homeProjected: number;
+  awayProjected: number;
+  homeWinProb: number | null;
+  winnerId: number | null;
+  status: 'upcoming' | 'live' | 'final';
+  isEstimated: boolean; // pairing computed by us, not yet posted by ESPN
+  boxes?: Record<number, TeamBox[]>; // by teamId, one per scoring period of the matchup
+}
+
+export interface PairingOdds {
+  round: string; // 'qf' | 'sf' | 'final' | 'third' | 'fifth' | 'toilet'
+  roundLabel: string;
+  aId: number;
+  bId: number;
+  chance: number; // probability this pairing happens
+  aWin: number; // P(a beats b | they meet)
+  leverage: number | null; // 0-100, how much the title distribution moves on this result
+}
+
+export interface TeamOdds {
+  teamId: number;
+  title: number;
+  makeFinal: number;
+  winNext: number | null; // P(title | wins next game)
+  inFinal: number | null; // P(title | makes final)
+  place: number[]; // P(finish 1st..6th) for playoff teams
+  toiletBowl: number; // P(in Toilet Bowl)
+  toiletLoser: number; // P(lose Toilet Bowl)
+  toiletIfWinNext: number | null; // P(lose Toilet Bowl | wins next ladder game)
+  toiletIfLoseNext: number | null; // P(lose Toilet Bowl | loses next ladder game)
+  toiletIfIn: number | null; // P(lose Toilet Bowl | makes it)
+  worstRecord: number; // P(finishes Week 15 with the league's worst record, PF tiebreak)
+  toiletOpponents: { teamId: number; face: number; beat: number }[]; // beat = P(escape | they meet)
+  finalOpponents: { teamId: number; face: number; beat: number }[];
+}
+
+export interface RootingEntry {
+  playerId: number;
+  name: string;
+  pos: string;
+  nfl: string;
+  fantasyTeamId: number;
+  /** Change in the team's title odds (or Toilet Bowl loss odds) between this player beating and missing his projection. */
+  impact: number;
+}
+
+export interface Rooting {
+  kind: 'title' | 'toilet';
+  rootFor: RootingEntry[];
+  rootAgainst: RootingEntry[];
+}
+
+export interface SimResult {
+  runs: number;
+  ms: number;
+  teams: TeamOdds[];
+  pairings: PairingOdds[];
+  /** Rooting guide for the week in progress, by fantasy team id. */
+  rooting?: Record<number, Rooting>;
+}
+
+export interface SwingEvent {
+  t: number;
+  matchupId: string;
+  wp: number; // home win probability after the swing
+  delta: number; // change in home win probability
+  playerId: number;
+  name: string;
+  points: number; // points the player added in the interval
+  teamId: number; // fantasy team the player plays for
+}
+
+export interface HistoryPoint {
+  t: number;
+  title: Record<number, number>;
+  toilet: Record<number, number>;
+  games: Record<string, number>; // matchup id -> home win prob
+  events?: SwingEvent[];
+}
+
+export interface LeagueState {
+  leagueName: string;
+  season: number;
+  updatedAt: number;
+  currentMatchupPeriod: number;
+  currentScoringPeriod: number;
+  liveNow: boolean;
+  teams: Team[];
+  matchups: Matchup[]; // playoff-era matchups (weeks 14+), real and estimated
+  regularSeason: { week: number; homeId: number; awayId: number; homePoints: number; awayPoints: number }[];
+  /** When NFL games are on during the playoffs (merged kickoff-to-final windows, ms), for the charts' time axis. */
+  gameWindows?: [number, number][];
+  sim: SimResult;
+  notes: string[];
+}
+
+export interface RecapGame {
+  id: string;
+  label: string;
+  /** Set for a multi-week matchup that isn't over yet, e.g. 'after week 1 of 2'. Points are the running totals. */
+  partial?: string;
+  homeId: number;
+  awayId: number;
+  homePoints: number;
+  awayPoints: number;
+  /** Home team's chance before kickoff: our simulation when we have it, otherwise ESPN projections. */
+  homePre: number;
+  preSource: 'sim' | 'projections';
+  homeProj: number;
+  awayProj: number;
+  /** Best possible score from each roster with hindsight. */
+  homeOptimal: number;
+  awayOptimal: number;
+}
+
+export interface RecapPlayer { teamId: number; player: PlayerLine }
+
+export interface Recap {
+  week: number;
+  complete: boolean;
+  games: RecapGame[];
+  upset: { gameId: string; winnerId: number; loserId: number; pre: number } | null;
+  closest: string | null;
+  blowout: string | null;
+  high: { teamId: number; points: number };
+  low: { teamId: number; points: number };
+  mvps: RecapPlayer[];
+  duds: (RecapPlayer & { diff: number })[];
+  /** Teams that left the most on the bench; costly = the better lineup would have won. */
+  blunders: { teamId: number; left: number; costly: boolean; benchStar: PlayerLine | null; benchedFor: PlayerLine | null }[];
+  movers: { teamId: number; kind: 'title' | 'toilet'; from: number; to: number }[];
+  swing: SwingEvent | null;
+}
