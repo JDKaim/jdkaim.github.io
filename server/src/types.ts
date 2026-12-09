@@ -1,0 +1,118 @@
+// Shared shapes between the server (which builds them) and the web app (which renders them).
+
+export type Pos = 'QB' | 'RB' | 'WR' | 'TE' | 'K' | 'D/ST' | 'OTHER';
+export type GameState = 'pre' | 'live' | 'final' | 'bye' | 'none';
+
+export interface Team {
+  id: number;
+  name: string;
+  abbrev: string;
+  logo: string;
+  seed: number; // final regular season rank / playoff seed (1-12)
+  wins: number;
+  losses: number;
+  ties: number;
+  pointsFor: number;
+  pointsAgainst: number;
+}
+
+export interface PlayerLine {
+  id: number;
+  name: string;
+  pos: Pos;
+  slot: string; // QB, RB, WR, TE, FLEX, D/ST, K, Bench, IR
+  starter: boolean;
+  proTeam: string; // NFL abbrev, e.g. KC
+  opponent: string | null; // e.g. "@LV" or "vs DEN"
+  headshot: string;
+  teamLogo: string;
+  injuryStatus: string | null;
+  projected: number; // ESPN pregame projection for this scoring period
+  points: number; // actual so far
+  liveProjected: number; // points + remaining share of projection
+  game: { state: GameState; detail: string; kickoff: number | null; fracRemaining: number };
+}
+
+export interface TeamBox {
+  teamId: number;
+  scoringPeriod: number;
+  points: number;
+  projected: number; // live projected total for starters
+  starters: PlayerLine[];
+  bench: PlayerLine[];
+  benchPoints: number;
+  optimalPoints: number; // best possible lineup score with the actual points (complete periods only meaningful)
+  playersLeft: number;
+  playersLive: number;
+}
+
+export type Bracket = 'winners' | 'consolation' | 'toilet' | 'placement' | 'regular';
+
+export interface Matchup {
+  id: string; // e.g. "14-1v10" or ESPN schedule id
+  matchupPeriod: number;
+  scoringPeriods: number[];
+  bracket: Bracket;
+  label: string; // "Quarterfinal", "Semifinal", "Championship", "Toilet Bowl", "Consolation"...
+  homeId: number;
+  awayId: number | null;
+  homePoints: number;
+  awayPoints: number;
+  homeProjected: number;
+  awayProjected: number;
+  homeWinProb: number | null;
+  winnerId: number | null;
+  status: 'upcoming' | 'live' | 'final';
+  isEstimated: boolean; // pairing computed by us, not yet posted by ESPN
+  boxes?: Record<number, TeamBox[]>; // by teamId, one per scoring period of the matchup
+}
+
+export interface PairingOdds {
+  round: string; // 'qf' | 'sf' | 'final' | 'third' | 'fifth' | 'toilet'
+  roundLabel: string;
+  aId: number;
+  bId: number;
+  chance: number; // probability this pairing happens
+  aWin: number; // P(a beats b | they meet)
+  leverage: number | null; // 0-100, how much the title distribution moves on this result
+}
+
+export interface TeamOdds {
+  teamId: number;
+  title: number;
+  makeFinal: number;
+  winNext: number | null; // P(title | wins next game)
+  inFinal: number | null; // P(title | makes final)
+  place: number[]; // P(finish 1st..6th) for playoff teams
+  toiletBowl: number; // P(in Toilet Bowl)
+  toiletLoser: number; // P(lose Toilet Bowl)
+  finalOpponents: { teamId: number; face: number; beat: number }[];
+}
+
+export interface SimResult {
+  runs: number;
+  ms: number;
+  teams: TeamOdds[];
+  pairings: PairingOdds[];
+}
+
+export interface HistoryPoint {
+  t: number;
+  title: Record<number, number>;
+  toilet: Record<number, number>;
+  games: Record<string, number>; // matchup id -> home win prob
+}
+
+export interface LeagueState {
+  leagueName: string;
+  season: number;
+  updatedAt: number;
+  currentMatchupPeriod: number;
+  currentScoringPeriod: number;
+  liveNow: boolean;
+  teams: Team[];
+  matchups: Matchup[]; // playoff-era matchups (weeks 14+), real and estimated
+  regularSeason: { week: number; homeId: number; awayId: number; homePoints: number; awayPoints: number }[];
+  sim: SimResult;
+  notes: string[];
+}

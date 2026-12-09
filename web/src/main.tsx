@@ -1,0 +1,48 @@
+import { render } from 'preact';
+import { ago, roundName, useLeague, useRoute } from './lib';
+import { Home } from './pages/Home';
+import { Odds } from './pages/Odds';
+import { Toilet } from './pages/Toilet';
+import { Game } from './pages/Game';
+import { TeamPage } from './pages/TeamPage';
+import './styles.css';
+
+function App() {
+  const { state: s, history, error } = useLeague();
+  const route = useRoute();
+  const tab = route[0] ?? '';
+
+  let body;
+  if (!s) {
+    body = error ? <div class="loading">Couldn't load the league right now ({error}). Retrying…</div> : <div class="loading"><div class="spinner" />Loading the league…</div>;
+  } else if (tab === 'odds') body = <Odds s={s} history={history} />;
+  else if (tab === 'toilet') body = <Toilet s={s} history={history} />;
+  else if (tab === 'game' && route[1]) body = <Game s={s} history={history} id={route[1]} />;
+  else if (tab === 'team' && route[1]) body = <TeamPage s={s} history={history} id={Number(route[1])} />;
+  else body = <Home s={s} />;
+
+  return (
+    <>
+      <nav class="nav">
+        <a class="brand" href="#/"><img src="/favicon.svg" width={28} height={28} alt="" /> <span>Lunch Lads <b>Playoffs</b></span></a>
+        <div class="nav-links">
+          <a href="#/" class={tab === '' ? 'active' : ''}>Home</a>
+          <a href="#/odds" class={tab === 'odds' ? 'active' : ''}>Odds</a>
+          <a href="#/toilet" class={tab === 'toilet' ? 'active' : ''}>Toilet Bowl</a>
+        </div>
+        {s && (
+          <div class="nav-status">
+            {s.liveNow && <span class="pill live sm"><span class="dot" />Live</span>}
+            <span class="muted small" title={new Date(s.updatedAt).toLocaleString()}>{roundName(s)} · updated {ago(s.updatedAt)}</span>
+          </div>
+        )}
+      </nav>
+      <main class="main">{body}</main>
+      <footer class="footer muted small">
+        Data from ESPN Fantasy, refreshed every 5 minutes. Odds are simulations for fun, not financial advice.
+      </footer>
+    </>
+  );
+}
+
+render(<App />, document.getElementById('app')!);

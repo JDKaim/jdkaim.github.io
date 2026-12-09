@@ -1,0 +1,88 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { HistoryPoint, LeagueState, Matchup, Team } from '../../server/src/types';
+
+export type { HistoryPoint, LeagueState, Matchup, Team };
+
+const REFRESH_MS = 60_000;
+
+/** Polls the API every minute (the server itself refreshes from ESPN every 5). */
+export function useLeague() {
+  const [state, setState] = useState<LeagueState | null>(null);
+  const [history, setHistory] = useState<HistoryPoint[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const [s, h] = await Promise.all([fetch('/api/state'), fetch('/api/history')]);
+        if (!s.ok) throw new Error((await s.json().catch(() => ({}))).error ?? `HTTP ${s.status}`);
+        const data = await s.json();
+        const hist = h.ok ? await h.json() : [];
+        if (alive) { setState(data); setHistory(hist); setError(null); }
+      } catch (e: any) {
+        if (alive) setError(String(e?.message ?? e));
+      }
+    };
+    load();
+    const t = setInterval(load, REFRESH_MS);
+    const onVis = () => document.visibilityState === 'visible' && load();
+    document.addEventListener('visibilitychange', onVis);
+    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
+  }, []);
+  return { state, history, error };
+}
+
+export function useRoute() {
+  const [hash, setHash] = useState(location.hash || '#/');
+  useEffect(() => {
+    const on = () => { setHash(location.hash || '#/'); window.scrollTo(0, 0); };
+    addEventListener('hashchange', on);
+    return () => removeEventListener('hashchange', on);
+  }, []);
+  return hash.replace(/^#/, '').split('/').filter(Boolean);
+}
+
+export const pct = (p: number | null | undefined, digits?: number) => {
+  if (p == null) return '–';
+  const v = p * 100;
+  if (v > 0 && v < 0.5) return '<1%';
+  if (v < 100 && v > 99.5) return '>99%';
+  const d = digits ?? (v < 10 && v > 0 ? 1 : 0);
+  return `${v.toFixed(d)}%`;
+};
+
+/** Fair American odds, rounded to the nearest 10. */
+export function american(p: number): string {
+  if (p <= 0) return 'OFF';
+  if (p >= 1) return 'LOCK';
+  const raw = p >= 0.5 ? (-100 * p) / (1 - p) : (100 * (1 - p)) / p;
+  const r = Math.round(raw / 10) * 10;
+  return r > 0 ? `+${r.toLocaleString()}` : `${r.toLocaleString()}`;
+}
+
+export const pts = (x: number) => x.toFixed(1);
+
+export function ago(t: number) {
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 60) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h}h ago` : `${Math.round(h / 24)}d ago`;
+}
+
+export const kickoff = (t: number) =>
+  new Date(t).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+
+export function teamMap(s: LeagueState) {
+  return new Map(s.teams.map((t) => [t.id, t]));
+}
+
+export function weekLabel(mp: number) {
+  return mp === 14 ? 'Week 14' : mp === 15 ? 'Week 15' : mp === 16 ? 'Weeks 16–17' : `Week ${mp}`;
+}
+
+export function roundName(s: LeagueState) {
+  const mp = s.currentMatchupPeriod;
+  return mp <= 14 ? 'Quarterfinals' : mp === 15 ? 'Semifinals' : 'Championship';
+}

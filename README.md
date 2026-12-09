@@ -1,0 +1,57 @@
+# Lunch Lads Playoffs
+
+Live playoff and Toilet Bowl tracker for ESPN league 2119738: championship odds, a fair-odds betting board, paths to the title, games that matter, bracket, and per-game box scores with player headshots.
+
+## How it works
+
+One Node 22 process (no runtime dependencies):
+
+- **Poller** (`server/src/league.ts`): every 5 minutes pulls league settings, matchups, rosters and box scores from ESPN's fantasy API (with the `espn_s2`/`SWID` cookies) plus NFL game clocks from ESPN's public scoreboard.
+- **Simulation** (`server/src/sim.ts`): 40,000 Monte Carlo runs of the rest of the bracket, the 5th/3rd place games, the consolation ladder and the Toilet Bowl. Player spreads by position are calibrated on this league's weeks 1–13 (`server/src/model.ts`).
+- **API**: `GET /api/state` (everything the page needs), `GET /api/history` (odds over time), `GET /healthz`.
+- **Web** (`web/`): Preact + Vite, built into `dist/web` and served by the same process.
+
+Credentials stay on the server. The browser only sees team names, scores and odds.
+
+### Storage
+
+No database. State is rebuilt from ESPN on every poll. Two kinds of small files go to `DATA_DIR` (`/home/data` on App Service, which survives restarts):
+
+- `history.json`: odds snapshots for the "over time" charts (capped at 6,000 points)
+- `box-<period>-<week>.json`: cached box scores for completed weeks
+
+## Run locally
+
+```sh
+cp .env.example .env   # fill in ESPN_S2 and SWID
+npm ci
+npm run build
+npm run dev:server     # http://localhost:8080
+npm run sim:check      # print the current odds to the console
+```
+
+For frontend work, run `npm run dev:web` alongside the server (Vite proxies `/api`).
+
+## Deploy (Azure App Service)
+
+1. Create a **Linux** Web App, runtime **Node 22 LTS**, plan **Basic B1 or higher**.
+2. Configuration → General settings: **Always On = On**, startup command `node dist/server/index.js`.
+3. Configuration → Application settings: `ESPN_S2`, `SWID`, `LEAGUE_ID=2119738`, `SEASON=2026`, `SCM_DO_BUILD_DURING_DEPLOYMENT=false`.
+4. Download the publish profile. In GitHub: add secret `AZURE_WEBAPP_PUBLISH_PROFILE` and repository variable `AZURE_WEBAPP_NAME`. Pushes to `main` deploy automatically.
+
+### Custom domain (GoDaddy)
+
+In App Service → Custom domains → Add, choose `playoffs.jdkaim.com`. In GoDaddy DNS add:
+
+| Type | Name | Value |
+|---|---|---|
+| CNAME | `playoffs` | `<app-name>.azurewebsites.net` |
+| TXT | `asuid.playoffs` | the Custom Domain Verification ID shown by Azure |
+
+Then validate, and add a free **App Service Managed Certificate** with an SNI SSL binding.
+
+## Rules modeled
+
+- 6-team bracket, seeds 1–2 on byes, 3v6 and 4v5 in Week 14, no reseeding, two-week final (Weeks 16–17). Ties go to the higher seed.
+- 5th place game (QF losers, Week 15) and 3rd place game (SF losers, Weeks 16–17).
+- Seeds 7–12 play a consolation ladder in Weeks 14–15. The two worst records afterward (regular season + ladder, lower points for breaks ties) meet in a two-week aggregate Toilet Bowl. Until ESPN posts Week 15 ladder pairings they're estimated as worst-vs-next-worst.

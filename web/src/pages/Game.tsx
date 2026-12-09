@@ -1,0 +1,166 @@
+import { useState } from 'preact/hooks';
+import { GameStatus, Headshot, LineChart, Section, SplitBar, StatusPill, TeamLogo } from '../components';
+import { pct, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
+import type { PlayerLine, TeamBox } from '../../../server/src/types';
+
+export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint[]; id: string }) {
+  const teams = teamMap(s);
+  const m = s.matchups.find((x) => x.id === id);
+  const [tab, setTab] = useState<number | null>(null);
+  if (!m || m.awayId == null) return <p class="muted">Game not found. <a href="#/">Back home</a></p>;
+  const a = teams.get(m.homeId)!;
+  const b = teams.get(m.awayId)!;
+  const p = m.homeWinProb ?? 0.5;
+  const boxesA = m.boxes?.[a.id] ?? [];
+  const boxesB = m.boxes?.[b.id] ?? [];
+  const periods = m.scoringPeriods.filter((sp) => boxesA.some((x) => x.scoringPeriod === sp));
+  const sp = tab ?? periods.at(-1) ?? null;
+  const boxA = boxesA.find((x) => x.scoringPeriod === sp);
+  const boxB = boxesB.find((x) => x.scoringPeriod === sp);
+
+  const wp = history.filter((h) => h.games[m.id] != null).map((h) => ({ t: h.t, v: h.games[m.id] }));
+
+  return (
+    <>
+      <a class="back" href="#/">← All games</a>
+      <div class="game-hero">
+        <div class="gh-top"><span class="eyebrow">{m.label} · {weekLabel(m.matchupPeriod)}</span><StatusPill m={m} /></div>
+        <div class="gh-teams">
+          <TeamSide team={a} pts={m.homePoints} proj={m.homeProjected} won={m.winnerId === a.id} status={m.status} />
+          <div class="gh-vs">vs</div>
+          <TeamSide team={b} pts={m.awayPoints} proj={m.awayProjected} won={m.winnerId === b.id} status={m.status} right />
+        </div>
+        {m.homeWinProb != null && (
+          <div class="gh-prob">
+            <span><b>{pct(p)}</b> win</span>
+            <SplitBar left={p} />
+            <span>win <b>{pct(1 - p)}</b></span>
+          </div>
+        )}
+      </div>
+
+      {wp.length > 1 && (
+        <Section title="Win probability">
+          <LineChart series={[{ name: a.name, color: 'var(--home)', points: wp }, { name: b.name, color: 'var(--away)', points: wp.map((x) => ({ t: x.t, v: 1 - x.v })) }]} />
+        </Section>
+      )}
+
+      {periods.length > 1 && (
+        <div class="tabs">
+          {periods.map((x) => <button key={x} class={x === sp ? 'active' : ''} onClick={() => setTab(x)}>Week {x}</button>)}
+        </div>
+      )}
+
+      {boxA && boxB ? (
+        <>
+          <Section title="Lineups" sub={m.status === 'upcoming' ? "Player projections are ESPN's. Until kickoff, the team projection up top assumes each manager starts their best available lineup." : "Player projections are ESPN's pregame numbers. Team projections add the unplayed share of each projection to points already scored."}>
+            <div class="lineup">
+              <div class="lu-head">
+                <span><TeamLogo team={a} size={24} /> {a.name}</span>
+                <span />
+                <span class="r">{b.name} <TeamLogo team={b} size={24} /></span>
+              </div>
+              {boxA.starters.map((pa, i) => {
+                const pb = boxB.starters[i];
+                return (
+                  <div class="lu-row" key={i}>
+                    <PlayerCell p={pa} />
+                    <div class="lu-slot">{pa.slot}</div>
+                    {pb ? <PlayerCell p={pb} right /> : <div />}
+                  </div>
+                );
+              })}
+              <div class="lu-row total">
+                <div><b>{pts(boxA.points)}</b> <span class="muted">proj {pts(boxA.projected)}</span></div>
+                <div class="lu-slot">Total</div>
+                <div class="r"><span class="muted">proj {pts(boxB.projected)}</span> <b>{pts(boxB.points)}</b></div>
+              </div>
+            </div>
+          </Section>
+
+          <div class="grid-2 tight">
+            <BoxStats box={boxA} name={a.name} />
+            <BoxStats box={boxB} name={b.name} />
+          </div>
+
+          <div class="grid-2 tight">
+            <Bench box={boxA} name={a.name} />
+            <Bench box={boxB} name={b.name} />
+          </div>
+        </>
+      ) : (
+        <p class="muted">Lineups appear here once the week begins.</p>
+      )}
+    </>
+  );
+}
+
+function TeamSide({ team, pts: score, proj, won, status, right }: { team: any; pts: number; proj: number; won: boolean; status: string; right?: boolean }) {
+  return (
+    <a class={`gh-side ${right ? 'r' : ''} ${status === 'final' && !won ? 'lost' : ''}`} href={`#/team/${team.id}`}>
+      <TeamLogo team={team} size={84} />
+      <div class="gh-name">{team.name}</div>
+      <div class="gh-meta">#{team.seed} seed · {team.wins}-{team.losses}</div>
+      <div class="gh-score">{status === 'upcoming' ? pts(proj) : pts(score)}</div>
+      <div class="gh-meta">{status === 'upcoming' ? 'projected' : `projected ${pts(proj)}`}</div>
+    </a>
+  );
+}
+
+function PlayerCell({ p, right }: { p: PlayerLine; right?: boolean }) {
+  const delta = p.game.state === 'final' ? p.points - p.projected : null;
+  return (
+    <div class={`pc ${right ? 'r' : ''} ${p.game.state === 'live' ? 'is-live' : ''}`}>
+      <Headshot p={p} size={46} />
+      <div class="pc-info">
+        <div class="pc-name">{p.name}{p.injuryStatus && <span class="inj">{p.injuryStatus.replace('_', ' ').slice(0, 1)}</span>}</div>
+        <div class="pc-meta">{p.pos} · {p.proTeam} {p.opponent ?? ''}</div>
+        <GameStatus p={p} />
+      </div>
+      <div class="pc-pts">
+        <div class="pc-score">{p.game.state === 'pre' ? '–' : pts(p.points)}</div>
+        <div class="pc-meta">proj {pts(p.projected)}</div>
+        {delta != null && <div class={`delta ${delta >= 0 ? 'up' : 'down'}`}>{delta >= 0 ? '+' : ''}{pts(delta)}</div>}
+      </div>
+    </div>
+  );
+}
+
+function BoxStats({ box, name }: { box: TeamBox; name: string }) {
+  const left = Math.max(0, box.optimalPoints - box.points);
+  const best = [...box.starters].sort((x, y) => (y.points - y.projected) - (x.points - x.projected))[0];
+  const done = box.starters.every((p) => p.game.state === 'final' || p.game.state === 'bye' || p.game.state === 'none');
+  return (
+    <div class="card stats-card">
+      <div class="card-head"><b>{name}</b></div>
+      <div class="stat-grid">
+        <div><span class="stat">{box.playersLeft}</span><span class="muted small">yet to play</span></div>
+        <div><span class="stat">{box.playersLive}</span><span class="muted small">playing now</span></div>
+        <div><span class="stat">{pts(box.benchPoints)}</span><span class="muted small">bench points</span></div>
+        <div><span class="stat">{done ? pts(left) : '–'}</span><span class="muted small">left on bench</span></div>
+      </div>
+      {best && (best.game.state === 'live' || best.game.state === 'final') && (
+        <div class="muted small">Biggest beat: <b>{best.name}</b> ({best.points - best.projected >= 0 ? '+' : ''}{pts(best.points - best.projected)} vs projection)</div>
+      )}
+    </div>
+  );
+}
+
+function Bench({ box, name }: { box: TeamBox; name: string }) {
+  return (
+    <Section title={`${name} bench`}>
+      <div class="bench">
+        {box.bench.map((p) => (
+          <div class="bench-row" key={p.id}>
+            <Headshot p={p} size={32} />
+            <div class="pc-info">
+              <div class="pc-name">{p.name}{p.slot === 'IR' && <span class="inj">IR</span>}</div>
+              <div class="pc-meta">{p.pos} · {p.proTeam}</div>
+            </div>
+            <div class="pc-score sm">{p.game.state === 'pre' ? `proj ${pts(p.projected)}` : pts(p.points)}</div>
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
