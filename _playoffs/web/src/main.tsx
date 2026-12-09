@@ -11,9 +11,13 @@ import { NflGamePage, NflGames } from './pages/Nfl';
 import './styles.css';
 
 const MIN = 60_000;
-/** Data goes stale after 45 minutes during NFL games and three hours otherwise (it's republished hourly then). */
+/**
+ * Data goes stale after 45 minutes during NFL games and three hours otherwise (it's republished hourly then);
+ * once the season is decided it's republished daily.
+ */
 function stale(s: LeagueState) {
   const now = Date.now();
+  if (s.seasonOver) return now - s.updatedAt > 26 * 60 * MIN;
   const inGame = (s.gameWindows ?? []).some(([a, b]) => now >= a - 30 * MIN && now <= b + 90 * MIN);
   return now - s.updatedAt > (inGame ? 45 : 180) * MIN;
 }

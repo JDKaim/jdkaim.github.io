@@ -20,7 +20,7 @@ function useRecap(week: number, updatedAt: number) {
 }
 
 export function Recap({ s, week: asked }: { s: LeagueState; week?: number }) {
-  const last = s.currentScoringPeriod - 1;
+  const last = s.lastRecapWeek ?? s.currentScoringPeriod - 1;
   const week = asked && asked >= 1 && asked <= last ? asked : last;
   const data = useRecap(week, s.updatedAt);
   const teams = teamMap(s);

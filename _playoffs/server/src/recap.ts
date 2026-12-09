@@ -15,7 +15,7 @@ const matchupPeriodOf = (sp: number, state: LeagueState) =>
 const GAME_MS = 4 * 3600_000;
 
 export async function buildRecap(cfg: EspnConfig, store: Store, week: number, state: LeagueState, history: HistoryPoint[]): Promise<Recap | null> {
-  const complete = week < state.currentScoringPeriod;
+  const complete = week <= (state.lastRecapWeek ?? state.currentScoringPeriod - 1);
   if (!complete) return null;
   const hit = cache.get(week);
   if (hit) return hit;

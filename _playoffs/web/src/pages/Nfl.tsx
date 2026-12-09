@@ -7,7 +7,8 @@ const nflLogo = (abbrev: string) => `https://a.espncdn.com/i/teamlogos/nfl/500/$
 const signed = (x: number) => `${x > 0 ? '+' : '−'}${(Math.abs(x) * 100).toFixed(1)}%`;
 /** Below this a difference is mostly simulation noise. */
 const MIN = 0.01;
-const net = (e: PlayerEffect) => (e.win ?? 0) + e.odds;
+/** Helps or hurts: this week's matchup decides when it moves, else the season odds. */
+const net = (e: PlayerEffect) => (e.win != null && Math.abs(e.win) >= MIN ? e.win : e.odds);
 const stake = (p: PlayerImpact) => Math.max(0, ...p.effects.map((e) => Math.max(Math.abs(e.win ?? 0), Math.abs(e.odds))));
 
 /** Lineup players in a game, biggest stakes first. */

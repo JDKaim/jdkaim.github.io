@@ -8,20 +8,34 @@ const REFRESH_MS = 60_000;
 /** A published data file. The query, new every minute, gets past browser and CDN caches. */
 export const dataUrl = (file: string, v: number = Math.floor(Date.now() / REFRESH_MS)) => `data/${file}?v=${v}`;
 
-/** Checks for new data every minute. The data is republished every few minutes during NFL games and hourly otherwise. */
+/**
+ * Checks for new data every minute. The data is republished every few minutes during NFL games and hourly
+ * otherwise, so each check reads only the tiny meta.json; state and history (~150 KB and growing) are fetched
+ * when its timestamp changes, under a query tied to that timestamp so cached copies are reused.
+ */
 export function useLeague() {
   const [state, setState] = useState<LeagueState | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Re-renders every check, so "updated 5 min ago" and the stale banner keep up when nothing new arrives.
+  const [, setTick] = useState(0);
   useEffect(() => {
     let alive = true;
+    let loaded = 0;
     const load = async () => {
       try {
-        const [s, h] = await Promise.all([fetch(dataUrl('state.json')), fetch(dataUrl('history.json'))]);
-        if (!s.ok) throw new Error((await s.json().catch(() => ({}))).error ?? `HTTP ${s.status}`);
-        const data = await s.json();
-        const hist = h.ok ? await h.json() : [];
-        if (alive) { setState(data); setHistory(hist); setError(null); }
+        const m = await fetch(dataUrl('meta.json'));
+        const v: number | null = m.ok ? (await m.json()).updatedAt ?? null : null;
+        if (v == null || v !== loaded) {
+          const [s, h] = await Promise.all([fetch(dataUrl('state.json', v ?? undefined)), fetch(dataUrl('history.json', v ?? undefined))]);
+          if (!s.ok) throw new Error(`HTTP ${s.status}`);
+          const data: LeagueState = await s.json();
+          const hist = h.ok ? await h.json() : [];
+          if (!alive) return;
+          loaded = data.updatedAt;
+          setState(data); setHistory(hist);
+        }
+        if (alive) { setError(null); setTick((x) => x + 1); }
       } catch (e: any) {
         if (alive) setError(String(e?.message ?? e));
       }

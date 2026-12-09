@@ -187,6 +187,10 @@ export interface LeagueState {
   gameWindows?: [number, number][];
   /** NFL games in the scoring period in progress. */
   nflGames?: NflGame[];
+  /** Set by publish: the title and the Toilet Bowl are both decided. */
+  seasonOver?: boolean;
+  /** Set by publish: the last week with a recap (ESPN's week counter stays on the final week once it's over). */
+  lastRecapWeek?: number;
   sim: SimResult;
   notes: string[];
 }

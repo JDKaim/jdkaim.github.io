@@ -92,6 +92,7 @@ export function simulate(plan: SimPlan): SimOutput {
   // Wins in this week's matchups, split the same way (for the NFL game pages).
   const winBoom = new Float64Array(np * n), winBust = new Float64Array(np * n);
   const wonNow = new Uint8Array(n), playsNow = new Uint8Array(n);
+  const oppNow = new Int16Array(n).fill(-1); // this week's opponent, by team index
   const scenarioOk = n <= 12;
   const scenarioRuns = scenarioOk ? new Uint32Array(runs) : null;
   // The two Toilet Bowl teams per run (low nibble, high nibble), so the what-if page can settle tiebreakers.
@@ -178,6 +179,8 @@ export function simulate(plan: SimPlan): SimOutput {
       for (const g of games) if (g.p === plan.currentPeriod) {
         wonNow[idx.get(g.aWon ? g.a : g.b)!] = 1;
         playsNow[idx.get(g.a)!] = playsNow[idx.get(g.b)!] = 1;
+        oppNow[idx.get(g.a)!] = idx.get(g.b)!;
+        oppNow[idx.get(g.b)!] = idx.get(g.a)!;
       }
       for (let i = 0; i < np; i++) {
         const v = chosen[i];
@@ -321,6 +324,7 @@ export function simulate(plan: SimPlan): SimOutput {
       const share = (boomN[i] + bustN[i]) / runs;
       if (share < 0.05) continue;
       const effects: PlayerImpact['effects'] = [];
+      const own = idx.get(p.team ?? -1) ?? -1;
       for (let t = 0; t < n; t++) {
         const playoff = bySeed.indexOf(ids[t]) < 6;
         let win: number | null = null, odds = 0;
@@ -332,8 +336,10 @@ export function simulate(plan: SimPlan): SimOutput {
           // A settled race (already eliminated, or safe) has no odds to move.
           if ((playoff && champ[t] === 0) || (!playoff && toilet[t] === 0)) odds = 0;
         }
-        // Below 1 point the difference is mostly simulation noise (60,000 runs).
-        if (Math.abs(win ?? 0) < 0.01 && Math.abs(odds) < 0.01) continue;
+        // Each half has ~30,000 runs, so a difference has a standard error of ~0.4 points. His own matchup is
+        // shown from 1 point; other teams (moved only through correlated players) need 2, or noise gets through.
+        const cut = t === own || (own >= 0 && t === oppNow[own]) ? 0.01 : 0.02;
+        if (Math.abs(win ?? 0) < cut && Math.abs(odds) < cut) continue;
         effects.push({ teamId: ids[t], win: win == null ? null : r3(win), odds: r3(odds), kind: playoff ? 'title' : 'toilet' });
       }
       players.push({ playerId: p.id, name: p.name ?? '', pos: p.pos, nfl: p.nfl ?? '', fantasyTeamId: p.team ?? 0, share: r3(share), effects });

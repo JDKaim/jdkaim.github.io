@@ -26,29 +26,39 @@ env:
   SITE_URL: https://www.jdkaim.com/playoffs
 
 jobs:
-  build:
+  # A light job: most scheduled runs stop here, before the Jekyll image is pulled or anything is built.
+  gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     outputs:
       run: ${{ steps.gate.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: _playoffs/scripts
 
       - name: Decide whether to publish
         id: gate
         run: node _playoffs/scripts/gate.mjs "$SITE_URL"
 
+  build:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.gate.outputs.run == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: _playoffs/package-lock.json
 
       - name: Build the playoffs app
-        if: steps.gate.outputs.run == 'true'
         working-directory: _playoffs
         run: |
           npm ci --ignore-scripts
@@ -56,14 +66,12 @@ jobs:
 
       # Odds history and built recaps, carried from run to run. Anything missing is seeded from the live site.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.gate.outputs.run == 'true'
         with:
           path: _playoffs/data
           key: playoffs-data-${{ github.run_id }}
           restore-keys: playoffs-data-
 
       - name: Poll ESPN, simulate and write the data
-        if: steps.gate.outputs.run == 'true'
         working-directory: _playoffs
         env:
           LEAGUE_ID: '2119738'
@@ -77,33 +85,27 @@ jobs:
           rm -f data/box-*.json
 
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.gate.outputs.run == 'true'
         with:
           path: _playoffs/data
           key: playoffs-data-${{ github.run_id }}
 
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-        if: steps.gate.outputs.run == 'true'
 
       - uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1.0.13
-        if: steps.gate.outputs.run == 'true'
         with:
           source: ./
           destination: ./_site
 
       - name: Add the playoffs app at /playoffs
-        if: steps.gate.outputs.run == 'true'
         # The Jekyll step runs in a container as root, so _site belongs to root.
         run: sudo cp -r _playoffs/dist/web _site/playoffs
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        if: steps.gate.outputs.run == 'true'
         with:
           path: _site
 
   deploy:
     needs: build
-    if: needs.build.outputs.run == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

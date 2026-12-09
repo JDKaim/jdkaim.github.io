@@ -419,7 +419,7 @@ a.bk-game:hover { border-color: #3a4a63; }
 td .up { color: var(--good); font-weight: 700; }
 td .down { color: var(--bad); font-weight: 700; }
 @media (max-width: 900px) { .nav-status { display: none; } }
-@media (max-width: 440px) { .nav-links { gap: 2px; } .nav-links a { padding: 8px 6px; font-size: 13px; } }
+@media (max-width: 440px) { .nav { gap: 6px; } .nav-links { gap: 1px; } .nav-links a { padding: 8px 5px; font-size: 13px; } }
 
 /* What-if bracket */
 .wi-bracket { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; }

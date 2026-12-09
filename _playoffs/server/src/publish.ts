@@ -129,13 +129,11 @@ function writeIndex(s: LeagueState) {
     `<meta property="og:image:height" content="630" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
   ].join('\n    ');
-  const html = readFileSync(file, 'utf8');
+  // A rerun on the same build swaps the block written last time (it holds the description tag) back to a plain tag.
+  const html = readFileSync(file, 'utf8').replace(/<!-- live -->[\s\S]*?<!-- \/live -->/, '<meta name="description" content="" />');
   if (!/<meta name="description"[^>]*>/.test(html)) throw new Error('index.html has no description tag to replace');
-  // Function form: no $-patterns from team names. Reruns replace the block written last time.
-  const out = html
-    .replace(/<!-- live -->[\s\S]*?<!-- \/live -->\n\s*/, '')
-    .replace(/<meta name="description"[^>]*>/, () => `<!-- live -->\n    ${tags}\n    <!-- /live -->`);
-  writeFileSync(file, out);
+  // Function form: no $-patterns from team names.
+  writeFileSync(file, html.replace(/<meta name="description"[^>]*>/, () => `<!-- live -->\n    ${tags}\n    <!-- /live -->`));
 }
 
 async function main() {
@@ -163,9 +161,16 @@ async function main() {
   history = record(history!, s, prev);
   console.log(`poll ok in ${Date.now() - t0}ms (sim ${s.sim.ms}ms, ${s.sim.runs} runs)`);
 
+  // Once the title and the Toilet Bowl are decided the final week is finished too, even though ESPN's week
+  // counter stays on it.
+  const done = settled(s);
+  s.seasonOver = done.champ != null && done.toiletLoser != null;
+  const finalWeek = Math.max(...s.matchups.flatMap((m) => m.scoringPeriods), s.currentScoringPeriod - 1);
+  s.lastRecapWeek = s.seasonOver ? Math.max(s.currentScoringPeriod - 1, Math.min(s.currentScoringPeriod, finalWeek)) : s.currentScoringPeriod - 1;
+
   // Recaps for every finished week: built once, then reused from the cache or the live site.
   const recapWeeks: number[] = [];
-  for (let week = 1; week < s.currentScoringPeriod; week++) {
+  for (let week = 1; week <= s.lastRecapWeek; week++) {
     const name = `recap-${week}.json`;
     const cached = join(DATA_DIR, name);
     let body = existsSync(cached) ? readFileSync(cached, 'utf8') : await fromSite(`data/${name}`).catch(() => null);
@@ -180,11 +185,10 @@ async function main() {
     recapWeeks.push(week);
   }
 
-  const done = settled(s);
   const meta = {
     updatedAt: s.updatedAt,
     gameWindows: s.gameWindows ?? [],
-    seasonOver: done.champ != null && done.toiletLoser != null,
+    seasonOver: s.seasonOver,
     recaps: recapWeeks,
   };
   writeFileSync(historyFile, JSON.stringify(history));
