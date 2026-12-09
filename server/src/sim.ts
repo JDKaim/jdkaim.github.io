@@ -51,6 +51,9 @@ export function simulate(plan: SimPlan): SimOutput {
   const champ = new Float64Array(n), finalist = new Float64Array(n), toilet = new Float64Array(n), toiletLoss = new Float64Array(n);
   const place = Array.from({ length: n }, () => new Float64Array(6));
   const winNextCount = new Float64Array(n), winNextChamp = new Float64Array(n);
+  const tbNext = { win: new Float64Array(n), winLoss: new Float64Array(n), lose: new Float64Array(n), loseLoss: new Float64Array(n) };
+  const worst = new Float64Array(n);
+  const tbOpp = Array.from({ length: n }, () => new Map<number, { face: number; beat: number }>());
   const finalOpp = Array.from({ length: n }, () => new Map<number, { face: number; beat: number }>());
   const meanAcc = new Map<string, number>();
   type PairAcc = { round: Round; a: number; b: number; count: number; aWins: number; titleIfA: Float64Array; titleIfB: Float64Array; tbIfA: Float64Array; tbIfB: Float64Array };
@@ -126,6 +129,13 @@ export function simulate(plan: SimPlan): SimOutput {
     toilet[idx.get(tbA)!]++;
     toilet[idx.get(tbB)!]++;
     toiletLoss[idx.get(tbLoser)!]++;
+    worst[idx.get(tbA)!]++;
+    for (const [me, other] of [[tbA, tbB], [tbB, tbA]]) {
+      const o = tbOpp[idx.get(me)!].get(other) ?? { face: 0, beat: 0 };
+      o.face++;
+      if (tbLoser !== me) o.beat++;
+      tbOpp[idx.get(me)!].set(other, o);
+    }
     const cOpp = finalOpp[ci].get(ru) ?? { face: 0, beat: 0 };
     cOpp.face++; cOpp.beat++;
     finalOpp[ci].set(ru, cOpp);
@@ -134,9 +144,17 @@ export function simulate(plan: SimPlan): SimOutput {
     finalOpp[idx.get(ru)!].set(c, rOpp);
 
     const seenNext = new Set<number>();
+    const seenLadder = new Set<number>();
     for (const g of games) {
       // "Win next": the first winners-bracket game each team plays from the current week on.
       for (const [id, won] of [[g.a, g.aWon], [g.b, !g.aWon]] as [number, boolean][]) {
+        const isLadder = g.round === 'ladder1' || g.round === 'ladder2' || g.round === 'toilet';
+        if (isLadder && g.p >= plan.currentPeriod && !seenLadder.has(id)) {
+          seenLadder.add(id);
+          const ti = idx.get(id)!;
+          if (won) { tbNext.win[ti]++; if (tbLoser === id) tbNext.winLoss[ti]++; }
+          else { tbNext.lose[ti]++; if (tbLoser === id) tbNext.loseLoss[ti]++; }
+        }
         const isWinners = g.round === 'qf' || g.round === 'sf' || g.round === 'final';
         if (!isWinners || g.p < plan.currentPeriod || seenNext.has(id)) continue;
         seenNext.add(id);
@@ -195,6 +213,13 @@ export function simulate(plan: SimPlan): SimOutput {
       place: Array.from(place[i], (v) => v / runs),
       toiletBowl: toilet[i] / runs,
       toiletLoser: toiletLoss[i] / runs,
+      toiletIfWinNext: tbNext.win[i] ? tbNext.winLoss[i] / tbNext.win[i] : null,
+      toiletIfLoseNext: tbNext.lose[i] ? tbNext.loseLoss[i] / tbNext.lose[i] : null,
+      toiletIfIn: toilet[i] ? toiletLoss[i] / toilet[i] : null,
+      worstRecord: worst[i] / runs,
+      toiletOpponents: [...tbOpp[i].entries()]
+        .map(([opp, v]) => ({ teamId: opp, face: v.face / toilet[i], beat: v.beat / v.face }))
+        .sort((a, b) => b.face - a.face),
       finalOpponents: [...finalOpp[i].entries()]
         .map(([opp, v]) => ({ teamId: opp, face: v.face / finalist[i], beat: v.beat / v.face }))
         .sort((a, b) => b.face - a.face),

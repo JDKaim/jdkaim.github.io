@@ -37,7 +37,9 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
         ) : (
           <>
             <div><span class="stat">{pct(o.toiletBowl)}</span><span class="muted small">make Toilet Bowl</span></div>
-            <div><span class="stat">{pct(o.toiletLoser)}</span><span class="muted small">lose Toilet Bowl</span></div>
+            <div><span class="stat">{pct(o.toiletLoser)}</span><span class="muted small">lose Toilet Bowl ({american(o.toiletLoser)})</span></div>
+            <div><span class="stat">{pct(o.toiletIfWinNext)}</span><span class="muted small">lose it if they win next</span></div>
+            <div><span class="stat">{pct(o.worstRecord)}</span><span class="muted small">finish with worst record</span></div>
           </>
         )}
       </div>

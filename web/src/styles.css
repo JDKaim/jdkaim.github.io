@@ -369,3 +369,18 @@ a.bk-slot:hover { background: #222b3b; }
 .chart-legend { list-style: none; margin: 10px 0 0; padding: 10px 2px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 24px; font-size: 13px; }
 .chart-legend b { font-weight: 700; }
 .prose p { color: var(--text-2); line-height: 1.6; max-width: 760px; }
+
+/* Toilet Bowl */
+.toilet-hero { background: linear-gradient(135deg, #241b12, #10151c 65%), var(--card); }
+.toilet-hero::after { background: radial-gradient(circle, rgba(160, 112, 58, 0.25), transparent 70%); }
+.toilet-hero .eyebrow, .toilet-sub { color: #d9a066; }
+.toilet-fav { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; min-width: 0; }
+.toilet-fav b { font-size: 18px; max-width: 100%; overflow-wrap: anywhere; }
+.toilet-fav-pct { font-size: 34px; font-weight: 850; color: #d9a066; font-variant-numeric: tabular-nums; }
+.toilet-fav .logo { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
+.bk-game.toilet { border-color: rgba(160, 112, 58, 0.6); background: linear-gradient(160deg, rgba(160, 112, 58, 0.16), var(--card) 60%); }
+a.bk-game:hover { border-color: #3a4a63; }
+.ladder-pair { justify-content: space-between; }
+.lp-names { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.opp-name { max-width: 0; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grid-2 > *, .grid-3 > * { min-width: 0; }

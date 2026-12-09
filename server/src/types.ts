@@ -86,6 +86,11 @@ export interface TeamOdds {
   place: number[]; // P(finish 1st..6th) for playoff teams
   toiletBowl: number; // P(in Toilet Bowl)
   toiletLoser: number; // P(lose Toilet Bowl)
+  toiletIfWinNext: number | null; // P(lose Toilet Bowl | wins next ladder game)
+  toiletIfLoseNext: number | null; // P(lose Toilet Bowl | loses next ladder game)
+  toiletIfIn: number | null; // P(lose Toilet Bowl | makes it)
+  worstRecord: number; // P(finishes Week 15 with the league's worst record, PF tiebreak)
+  toiletOpponents: { teamId: number; face: number; beat: number }[]; // beat = P(escape | they meet)
   finalOpponents: { teamId: number; face: number; beat: number }[];
 }
 
