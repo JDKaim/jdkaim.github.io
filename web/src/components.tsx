@@ -170,9 +170,41 @@ function useWidth(initial: number) {
 const truncate = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 
 /** Minimal multi-line chart in SVG with a hover crosshair. Wide charts get end labels; narrow ones a legend. */
+/**
+ * Time axis that gives NFL game windows most of the width: game time runs at full speed, while each quiet
+ * stretch between windows is squeezed to a short gap (15–90 minutes' worth), so a quiet Tuesday doesn't
+ * flatten the chart. Returns a map from real time to [0, 1] and the windows that fall in range.
+ */
+function timeWarp(t0: number, t1: number, windows: [number, number][] = []) {
+  const inRange = windows.filter(([a, b]) => b > t0 && a < t1).map(([a, b]) => [Math.max(a, t0), Math.min(b, t1)] as [number, number]);
+  if (!inRange.length) return { u: (t: number) => (t - t0) / Math.max(1, t1 - t0), bands: [] as [number, number][] };
+  const idle = (gap: number) => Math.min(90 * 60_000, Math.max(15 * 60_000, gap * 0.03));
+  // Breakpoints: [real time, warped time].
+  const pts: [number, number][] = [[t0, 0]];
+  let cur = t0, acc = 0;
+  for (const [a, b] of inRange) {
+    if (a > cur) { acc += idle(a - cur); pts.push([a, acc]); }
+    acc += b - Math.max(a, cur); pts.push([b, acc]);
+    cur = b;
+  }
+  if (t1 > cur) { acc += idle(t1 - cur); pts.push([t1, acc]); }
+  const total = Math.max(1, acc);
+  const u = (t: number) => {
+    if (t <= pts[0][0]) return 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [ra, wa] = pts[i - 1], [rb, wb] = pts[i];
+      if (t <= rb) return (wa + ((t - ra) / Math.max(1, rb - ra)) * (wb - wa)) / total;
+    }
+    return 1;
+  };
+  return { u, bands: inRange };
+}
+
 export function LineChart({
-  series, height = 260, yMax = 1, format = (v: number) => pct(v), markers = [],
+  series, height = 260, yMax = 1, format = (v: number) => pct(v), markers = [], windows,
 }: {
+  /** NFL game windows; when given, game time gets most of the width and is shaded. */
+  windows?: [number, number][];
   series: { name: string; color: string; points: { t: number; v: number }[] }[];
   height?: number; yMax?: number; format?: (v: number) => string;
   /** Numbered markers on the first series (e.g. big swings), labelled in a list below the chart. */
@@ -189,7 +221,8 @@ export function LineChart({
   const H = wide ? height : Math.round(height * 0.8);
   const padL = 40, padR = wide ? labelChars * 7 + 52 : 12, padT = 12, padB = 26;
   const t0 = Math.min(...all.map((p) => p.t)), t1 = Math.max(...all.map((p) => p.t));
-  const x = (t: number) => padL + ((t - t0) / Math.max(1, t1 - t0)) * (W - padL - padR);
+  const warp = timeWarp(t0, t1, windows);
+  const x = (t: number) => padL + warp.u(t) * (W - padL - padR);
   const y = (v: number) => padT + (1 - v / yMax) * (H - padT - padB);
   const times = [...new Set(all.map((p) => p.t))].sort((a, b) => a - b);
   const ht = hover != null ? times[hover] : null;
@@ -231,6 +264,16 @@ export function LineChart({
               <text x={padL - 6} y={y(v) + 4} class="axis" text-anchor="end">{format(v)}</text>
             </g>
           ))}
+          {warp.bands.map(([a, b]) => {
+            const xa = x(a), xb = x(b);
+            const day = new Date(a).toLocaleDateString(undefined, { weekday: 'short' });
+            return (
+              <g key={a}>
+                <rect x={xa} y={padT} width={Math.max(1, xb - xa)} height={H - padT - padB} class="game-band" />
+                {xb - xa > 30 && <text x={(xa + xb) / 2} y={padT + 12} class="axis band-label" text-anchor="middle">{day}</text>}
+              </g>
+            );
+          })}
           <text x={padL} y={H - 6} class="axis">{startLabel}</text>
           <text x={W - padR} y={H - 6} class="axis" text-anchor="end">{endLabel}</text>
           {series.map((s) => (
@@ -276,6 +319,7 @@ export function LineChart({
           </div>
         )}
       </div>
+      {warp.bands.length > 0 && <p class="chart-note muted small">Shaded: NFL games in progress. Quiet stretches between games are squeezed.</p>}
       {!wide && (
         <ul class="chart-legend">
           {last.map(({ s, v }) => (

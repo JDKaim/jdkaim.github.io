@@ -44,7 +44,7 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
       </Section>
 
       <Section title="Title odds over time">
-        <LineChart series={series} yMax={yMax} />
+        <LineChart series={series} yMax={yMax} windows={s.gameWindows} />
       </Section>
 
       <div class="grid-2 tight">

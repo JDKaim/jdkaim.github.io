@@ -49,6 +49,7 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
           <LineChart
             series={[{ name: a.name, color: 'var(--home)', points: wp }, { name: b.name, color: 'var(--away)', points: wp.map((x) => ({ t: x.t, v: 1 - x.v })) }]}
             markers={swings.map((e) => ({ t: e.t, v: e.wp, label: swingText(e) }))}
+            windows={s.gameWindows}
           />
           {swings.length > 0 && (
             <div class="swings">

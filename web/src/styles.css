@@ -489,3 +489,6 @@ td .down { color: var(--bad); font-weight: 700; }
 .rc-side.won { opacity: 1; }
 .rc-pts { flex: none; font-variant-numeric: tabular-nums; font-size: 17px; }
 .stale-banner { margin: 0 0 16px; padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(242, 184, 75, 0.45); background: rgba(242, 184, 75, 0.1); font-size: 14px; }
+.chart .game-band { fill: rgba(242, 184, 75, 0.06); }
+.chart .band-label { fill: #b99a5c; font-size: 10.5px; font-weight: 700; }
+.chart-note { margin: 6px 0 0; font-size: 12px; }

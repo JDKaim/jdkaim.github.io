@@ -54,7 +54,7 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
       )}
 
       <Section title={series[0].name + ' over time'}>
-        <LineChart series={series} yMax={1} />
+        <LineChart series={series} yMax={1} windows={s.gameWindows} />
       </Section>
 
       <Section title="Regular season results">

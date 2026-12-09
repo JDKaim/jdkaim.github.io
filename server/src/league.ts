@@ -65,6 +65,20 @@ export async function getBoxEntries(cfg: EspnConfig, store: Store, mp: number, s
 }
 
 const FIRST_PLAYOFF_PERIOD = 14;
+const GAME_MS = 3.75 * 3600_000;
+
+/** Kickoff to roughly the final whistle for every NFL game in the playoff weeks, overlapping windows merged. */
+function gameWindows(pro: Map<number, ProTeam>, from: number, to: number): [number, number][] {
+  const starts = new Set<number>();
+  for (const t of pro.values()) for (let sp = from; sp <= to; sp++) for (const g of t.games[sp] ?? []) if (g.date) starts.add(g.date);
+  const out: [number, number][] = [];
+  for (const st of [...starts].sort((a, b) => a - b)) {
+    const last = out.at(-1);
+    if (last && st <= last[1]) last[1] = Math.max(last[1], st + GAME_MS);
+    else out.push([st, st + GAME_MS]);
+  }
+  return out;
+}
 
 function labelFor(bracket: Bracket, mp: number, periods: { qf: number; sf: number; final: number }, tier: string) {
   if (bracket === 'winners') return mp === periods.qf ? 'Quarterfinal' : mp === periods.sf ? 'Semifinal' : 'Championship';
@@ -266,6 +280,7 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     teams,
     matchups,
     regularSeason,
+    gameWindows: gameWindows(pro, FIRST_PLAYOFF_PERIOD, finalSp),
     sim,
     notes,
   };

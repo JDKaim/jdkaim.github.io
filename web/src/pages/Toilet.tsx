@@ -94,7 +94,7 @@ export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[]
       </Section>
 
       <Section title="Toilet Bowl loss odds over time">
-        <LineChart series={series} yMax={Math.min(1, Math.ceil((Math.max(0.1, ...series.flatMap((x) => x.points.map((p) => p.v))) + 0.05) * 10) / 10)} />
+        <LineChart windows={s.gameWindows} series={series} yMax={Math.min(1, Math.ceil((Math.max(0.1, ...series.flatMap((x) => x.points.map((p) => p.v))) + 0.05) * 10) / 10)} />
       </Section>
 
       <div class="grid-2 tight">
