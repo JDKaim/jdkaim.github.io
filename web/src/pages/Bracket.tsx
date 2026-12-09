@@ -12,7 +12,7 @@ export function Bracket({ s }: { s: LeagueState }) {
 
   const Slot = ({ t, score, prob, won, lost }: { t?: Team; score?: number | null; prob?: number | null; won?: boolean; lost?: boolean }) => (
     <a class={`bk-slot ${won ? 'won' : ''} ${lost ? 'lost' : ''}`} href={t ? `#/team/${t.id}` : undefined}>
-      {t ? <TeamLogo team={t} size={26} /> : <span class="logo logo-fallback" style={{ width: 26, height: 26 }}>?</span>}
+      {t ? <TeamLogo team={t} size={26} /> : <span class="logo logo-fallback" style={{ width: '26px', height: '26px' }}>?</span>}
       <span class="bk-name">{t ? <><small>{t.seed}</small> {t.name}</> : 'TBD'}</span>
       <span class="bk-val">{score != null ? pts(score) : prob != null ? pct(prob) : ''}</span>
     </a>
@@ -51,7 +51,7 @@ export function Bracket({ s }: { s: LeagueState }) {
         ) : (
           <div class="bk-opps">
             {opp.map((o) => (
-              <div class="bk-opp" key={o.t.id}><TeamLogo team={o.t} size={20} /> {o.t.name} <span class="muted">{pct(o.chance)}</span></div>
+              <div class="bk-opp" key={o.t.id}><TeamLogo team={o.t} size={20} /><span class="bk-opp-name">{o.t.name}</span><span class="muted">{pct(o.chance)}</span></div>
             ))}
           </div>
         )}

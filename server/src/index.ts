@@ -27,6 +27,24 @@ let state: LeagueState | null = null;
 let stateGz: Buffer | null = null;
 let lastError: string | null = null;
 let polling = false;
+// Custom team logos live behind ESPN's login, so the server fetches them with the league cookies.
+const logoSources = new Map<number, string>();
+const logoCache = new Map<number, { at: number; type: string; body: Buffer }>();
+
+async function getLogo(id: number) {
+  const hit = logoCache.get(id);
+  if (hit && Date.now() - hit.at < 12 * 3600_000) return hit;
+  const src = logoSources.get(id);
+  if (!src) return null;
+  const headers: Record<string, string> = {};
+  if (cfg.espnS2 && cfg.swid && new URL(src).hostname.endsWith('espn.com')) headers.cookie = `espn_s2=${cfg.espnS2}; SWID=${cfg.swid}`;
+  const res = await fetch(src, { headers, signal: AbortSignal.timeout(15_000) });
+  const type = res.headers.get('content-type') ?? '';
+  if (!res.ok || !type.startsWith('image/')) return null;
+  const entry = { at: Date.now(), type, body: Buffer.from(await res.arrayBuffer()) };
+  logoCache.set(id, entry);
+  return entry;
+}
 
 function record(s: LeagueState) {
   const pt: HistoryPoint = { t: s.updatedAt, title: {}, toilet: {}, games: {} };
@@ -50,6 +68,12 @@ async function poll() {
   const t0 = Date.now();
   try {
     const s = await buildState(cfg, store);
+    for (const t of s.teams) {
+      if (!t.logo) continue;
+      if (logoSources.get(t.id) !== t.logo) logoCache.delete(t.id);
+      logoSources.set(t.id, t.logo);
+      t.logo = `/api/logo/${t.id}?v=${encodeURIComponent(t.logo.slice(-12))}`;
+    }
     state = s;
     stateGz = gzipSync(JSON.stringify(s));
     record(s);
@@ -82,6 +106,17 @@ createServer((req, res) => {
     return res.end(gz ? stateGz : JSON.stringify(state));
   }
   if (url.pathname === '/api/history') return json(history);
+  const logo = url.pathname.match(/^\/api\/logo\/(\d+)$/);
+  if (logo) {
+    getLogo(Number(logo[1]))
+      .then((img) => {
+        if (!img) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'content-type': img.type, 'cache-control': 'public, max-age=43200' });
+        res.end(img.body);
+      })
+      .catch(() => { res.writeHead(502); res.end(); });
+    return;
+  }
   if (url.pathname === '/healthz') return json({ ok: !!state, updatedAt: state?.updatedAt ?? null, error: lastError });
 
   // Static files with SPA fallback.

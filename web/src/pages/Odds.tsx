@@ -49,34 +49,34 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
 
       <div class="grid-2 tight">
         <Section title="Title betting board" sub="Fair odds, no house cut">
-          <table class="table">
+          <div class="table-wrap"><table class="table">
             <thead><tr><th>Team</th><th class="num">Makes final</th><th class="num">Wins title</th></tr></thead>
             <tbody>
               {playoff.map((o) => (
                 <tr key={o.teamId}>
-                  <td><span class="team-cell"><TeamLogo team={T(o.teamId)} size={22} />{T(o.teamId).name}</span></td>
-                  <td class="num"><b>{american(o.makeFinal)}</b> <span class="muted">({pct(o.makeFinal)})</span></td>
-                  <td class="num"><b>{american(o.title)}</b> <span class="muted">({pct(o.title)})</span></td>
+                  <td><a class="team-cell team-link" href={`#/team/${o.teamId}`}><TeamLogo team={T(o.teamId)} size={22} /><span>{T(o.teamId).name}</span></a></td>
+                  <td class="num"><b>{american(o.makeFinal)}</b><span class="muted sub">{pct(o.makeFinal)}</span></td>
+                  <td class="num"><b>{american(o.title)}</b><span class="muted sub">{pct(o.title)}</span></td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Section>
 
         <Section title="Path to the title" sub="Title odds now, after their next win, and once in the final">
-          <table class="table">
+          <div class="table-wrap"><table class="table">
             <thead><tr><th>Team</th><th class="num">Now</th><th class="num">Win next</th><th class="num">In final</th></tr></thead>
             <tbody>
               {playoff.map((o) => (
                 <tr key={o.teamId}>
-                  <td><span class="team-cell"><TeamLogo team={T(o.teamId)} size={22} />{T(o.teamId).name}</span></td>
+                  <td><a class="team-cell team-link" href={`#/team/${o.teamId}`}><TeamLogo team={T(o.teamId)} size={22} /><span>{T(o.teamId).name}</span></a></td>
                   <td class="num"><b>{pct(o.title)}</b></td>
                   <td class="num">{o.title === 0 ? '–' : pct(o.winNext)}</td>
                   <td class="num">{o.title === 0 ? '–' : pct(o.inFinal)}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Section>
       </div>
 
@@ -87,7 +87,7 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
             <tbody>
               {playoff.map((o) => (
                 <tr key={o.teamId}>
-                  <td><span class="team-cell"><TeamLogo team={T(o.teamId)} size={22} />{T(o.teamId).name}</span></td>
+                  <td><a class="team-cell team-link" href={`#/team/${o.teamId}`}><TeamLogo team={T(o.teamId)} size={22} /><span>{T(o.teamId).name}</span></a></td>
                   {o.place.map((p, i) => (
                     <td class="num" key={i} style={{ background: `rgba(51,140,237,${(p * 0.85).toFixed(3)})` }}>{p ? pct(p) : ''}</td>
                   ))}
@@ -117,9 +117,9 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
                 <tbody>
                   {o.finalOpponents.slice(0, 4).map((f) => (
                     <tr key={f.teamId}>
-                      <td>{T(f.teamId).name}</td>
+                      <td class="name-cell">{T(f.teamId).name}</td>
                       <td class="num">{pct(f.face)}</td>
-                      <td class="num">{pct(f.beat)} <span class="muted">({american(f.beat)})</span></td>
+                      <td class="num">{pct(f.beat)}<span class="muted sub">{american(f.beat)}</span></td>
                     </tr>
                   ))}
                 </tbody>
@@ -138,7 +138,7 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
               <h3 class="subhead">{ROUND_TITLE[r]}</h3>
               {(r === 'final' ? list.slice(0, 1) : list).map((p) => (
                 <div class="lev-row" key={`${p.aId}-${p.bId}`}>
-                  <div class="odds-label">
+                  <div class="odds-label wrap">
                     <span>{r === 'final' ? 'Any pairing' : `${T(p.aId).name} v ${T(p.bId).name}`}</span>
                     <b>{p.leverage}</b>
                   </div>
@@ -169,8 +169,8 @@ export function PairRow({ p, teams }: { p: PairingOdds; teams: Map<number, { nam
   return (
     <div class="pair-row">
       <div class="pair-names">
-        <span><b>{teams.get(l)?.name}</b> {pct(lp)}</span>
-        <span>{pct(1 - lp)} <b>{teams.get(r)?.name}</b></span>
+        <span class="pn"><b>{teams.get(l)?.name}</b><span>{pct(lp)}</span></span>
+        <span class="pn r"><b>{teams.get(r)?.name}</b><span>{pct(1 - lp)}</span></span>
       </div>
       <SplitBar left={lp} />
       {p.chance < 0.999 && <div class="muted small">{pct(p.chance)} chance</div>}

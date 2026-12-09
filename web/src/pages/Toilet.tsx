@@ -53,9 +53,9 @@ export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[]
               <a class="odds-row" href={`#/team/${t.id}`} key={t.id}>
                 <TeamLogo team={t} size={40} />
                 <div class="odds-main">
-                  <div class="odds-label"><span>{t.name} <span class="muted small">{r.w}-{r.l} · {pts(r.pf)} PF</span></span><b>{pct(o.toiletLoser)}</b></div>
+                  <div class="odds-label"><span>{t.name}</span><b>{pct(o.toiletLoser)}</b></div>
                   <Bar value={o.toiletLoser} color="var(--toilet)" />
-                  <div class="muted small">{pct(o.toiletBowl)} to land in the Toilet Bowl</div>
+                  <div class="muted small">{r.w}-{r.l} · {pts(r.pf)} PF · {pct(o.toiletBowl)} to land in the Toilet Bowl</div>
                 </div>
               </a>
             );
@@ -74,7 +74,7 @@ export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[]
       <Section title="Ladder games that matter most" sub="How much each result moves the odds of who loses the Toilet Bowl (100 = decides it)">
         {lev.map((p) => (
           <div class="lev-row" key={`${p.round}-${p.aId}-${p.bId}`}>
-            <div class="odds-label"><span>{T(p.aId).name} v {T(p.bId).name} <span class="muted small">{p.round === 'ladder1' ? 'Week 14' : 'Week 15'}</span></span><b>{p.leverage}</b></div>
+            <div class="odds-label wrap"><span>{T(p.aId).name} v {T(p.bId).name} <span class="muted small">{p.round === 'ladder1' ? 'Week 14' : 'Week 15'}</span></span><b>{p.leverage}</b></div>
             <Bar value={(p.leverage ?? 0) / 100} color="var(--toilet)" />
             {p.chance < 0.999 && <div class="muted small">{pct(p.chance)} chance this game happens</div>}
           </div>

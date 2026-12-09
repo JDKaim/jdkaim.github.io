@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import { kickoff, pct, pts, type LeagueState, type Matchup, type Team } from './lib';
 import type { PlayerLine, TeamBox } from '../../server/src/types';
 
@@ -12,7 +12,7 @@ export function TeamLogo({ team, size = 40 }: { team?: Team; size?: number }) {
   const initials = (team?.abbrev || team?.name || '?').slice(0, 3).toUpperCase();
   if (!team?.logo || broken) {
     return (
-      <span class="logo logo-fallback" style={{ width: size, height: size, fontSize: size * 0.32, background: seedColor(team) }}>
+      <span class="logo logo-fallback" style={{ width: `${size}px`, height: `${size}px`, fontSize: `${Math.round(size * 0.32)}px`, background: seedColor(team) }}>
         {initials}
       </span>
     );
@@ -27,14 +27,18 @@ export function TeamName({ team, link = true }: { team?: Team; link?: boolean })
 
 export function Headshot({ p, size = 44 }: { p: PlayerLine; size?: number }) {
   const [broken, setBroken] = useState(false);
+  const dst = p.pos === 'D/ST';
+  const badge = Math.round(size * 0.42);
   return (
-    <span class="headshot" style={{ width: size, height: size }}>
-      {!broken ? (
-        <img src={p.headshot} alt="" loading="lazy" onError={() => setBroken(true)} class={p.pos === 'D/ST' ? 'dst' : ''} />
-      ) : (
-        <span class="headshot-fallback">{p.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}</span>
-      )}
-      {p.teamLogo && p.pos !== 'D/ST' && <img class="headshot-team" src={p.teamLogo} alt="" loading="lazy" />}
+    <span class="headshot" style={{ width: `${size}px`, height: `${size}px` }}>
+      <span class="headshot-img">
+        {p.headshot && !broken ? (
+          <img src={p.headshot} width={size} height={size} alt="" loading="lazy" onError={() => setBroken(true)} class={dst ? 'dst' : ''} />
+        ) : (
+          <span class="headshot-fallback" style={{ fontSize: `${Math.round(size * 0.34)}px` }}>{p.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}</span>
+        )}
+      </span>
+      {p.teamLogo && !dst && <img class="headshot-team" src={p.teamLogo} width={badge} height={badge} alt="" loading="lazy" />}
     </span>
   );
 }
@@ -149,7 +153,23 @@ export function GameStatus({ p }: { p: PlayerLine }) {
   return <span class="gs warn">No game</span>;
 }
 
-/** Minimal multi-line chart in SVG with a hover crosshair and end labels. */
+/** Tracks an element's content width; pass the returned callback as the element's ref. */
+function useWidth(initial: number) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [width, setWidth] = useState(initial);
+  useLayoutEffect(() => {
+    if (!el) return;
+    setWidth(Math.round(el.getBoundingClientRect().width) || initial);
+    const ro = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return [setEl, width] as const;
+}
+
+const truncate = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
+
+/** Minimal multi-line chart in SVG with a hover crosshair. Wide charts get end labels; narrow ones a legend. */
 export function LineChart({
   series, height = 260, yMax = 1, format = (v: number) => pct(v),
 }: {
@@ -157,70 +177,102 @@ export function LineChart({
   height?: number; yMax?: number; format?: (v: number) => string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  const W = 720, H = height, padL = 40, padR = 150, padT = 12, padB = 26;
+  const [ref, width] = useWidth(720);
   const all = series.flatMap((s) => s.points);
   if (all.length < 2) return <p class="muted small">The chart fills in as results come in. One point is recorded every refresh while odds move.</p>;
+
+  const W = Math.max(240, width);
+  const wide = W >= 560;
+  const labelChars = W >= 900 ? 22 : 16;
+  const H = wide ? height : Math.round(height * 0.8);
+  const padL = 40, padR = wide ? labelChars * 7 + 52 : 12, padT = 12, padB = 26;
   const t0 = Math.min(...all.map((p) => p.t)), t1 = Math.max(...all.map((p) => p.t));
   const x = (t: number) => padL + ((t - t0) / Math.max(1, t1 - t0)) * (W - padL - padR);
   const y = (v: number) => padT + (1 - v / yMax) * (H - padT - padB);
   const times = [...new Set(all.map((p) => p.t))].sort((a, b) => a - b);
   const ht = hover != null ? times[hover] : null;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * yMax);
-  // End labels, nudged apart vertically.
-  const ends = series
-    .map((s) => ({ s, v: s.points.at(-1)!.v }))
-    .sort((a, b) => b.v - a.v)
-    .map((e) => ({ ...e, y: y(e.v) }));
-  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+  const last = series.map((s) => ({ s, v: s.points.at(-1)?.v ?? 0 })).sort((a, b) => b.v - a.v);
+
+  // End labels, nudged apart vertically and kept inside the plot.
+  const gap = 15;
+  const ends = last.map((e) => ({ ...e, y: y(e.v) }));
+  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + gap);
+  const overflow = (ends.at(-1)?.y ?? 0) - (H - padB);
+  if (overflow > 0) {
+    ends[ends.length - 1].y -= overflow;
+    for (let i = ends.length - 2; i >= 0; i--) ends[i].y = Math.min(ends[i].y, ends[i + 1].y - gap);
+  }
+
+  const sameDay = new Date(t0).toDateString() === new Date(t1).toDateString();
+  const fmtDay = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const fmtClock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const fmtTime = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const startLabel = sameDay ? (wide ? fmtTime(t0) : fmtClock(t0)) : fmtDay(t0);
+  const endLabel = sameDay ? fmtClock(t1) : wide ? fmtTime(t1) : fmtDay(t1);
+  const onMove = (e: PointerEvent) => {
+    const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * W;
+    let best = 0;
+    times.forEach((t, i) => { if (Math.abs(x(t) - px) < Math.abs(x(times[best]) - px)) best = i; });
+    setHover(best);
+  };
+  const tipLeft = ht != null && x(ht) > (W - padR + padL) / 2;
+
   return (
     <div class="chart-wrap">
-      <svg viewBox={`0 0 ${W} ${H}`} class="chart"
-        onMouseMove={(e) => {
-          const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
-          const px = ((e.clientX - r.left) / r.width) * W;
-          let best = 0;
-          times.forEach((t, i) => { if (Math.abs(x(t) - px) < Math.abs(x(times[best]) - px)) best = i; });
-          setHover(best);
-        }}
-        onMouseLeave={() => setHover(null)}>
-        {ticks.map((v) => (
-          <g key={v}>
-            <line x1={padL} x2={W - padR} y1={y(v)} y2={y(v)} class="grid" />
-            <text x={padL - 6} y={y(v) + 4} class="axis" text-anchor="end">{format(v)}</text>
-          </g>
-        ))}
-        <text x={padL} y={H - 6} class="axis">{new Date(t0).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>
-        <text x={W - padR} y={H - 6} class="axis" text-anchor="end">{new Date(t1).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</text>
-        {series.map((s) => (
-          <path key={s.name} fill="none" stroke={s.color} stroke-width={2} stroke-linejoin="round"
-            d={s.points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('')} />
-        ))}
-        {ends.map((e) => (
-          <text key={e.s.name} x={W - padR + 8} y={e.y + 4} class="end-label">
-            <tspan fill={e.s.color}>●</tspan> {e.s.name.length > 16 ? e.s.name.slice(0, 15) + '…' : e.s.name} {format(e.v)}
-          </text>
-        ))}
+      <div ref={ref} class="chart-box">
+        <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} class="chart" onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
+          {ticks.map((v) => (
+            <g key={v}>
+              <line x1={padL} x2={W - padR} y1={y(v)} y2={y(v)} class="grid" />
+              <text x={padL - 6} y={y(v) + 4} class="axis" text-anchor="end">{format(v)}</text>
+            </g>
+          ))}
+          <text x={padL} y={H - 6} class="axis">{startLabel}</text>
+          <text x={W - padR} y={H - 6} class="axis" text-anchor="end">{endLabel}</text>
+          {series.map((s) => (
+            <path key={s.name} fill="none" stroke={s.color} stroke-width={2} stroke-linejoin="round" stroke-linecap="round"
+              d={s.points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('')} />
+          ))}
+          {wide && ends.map((e) => (
+            <g key={e.s.name} class="end-label">
+              <circle cx={W - padR + 12} cy={e.y} r={4} fill={e.s.color} />
+              <text x={W - padR + 22} y={e.y + 4}>
+                {truncate(e.s.name, labelChars)} <tspan class="end-val">{format(e.v)}</tspan>
+                <title>{e.s.name}</title>
+              </text>
+            </g>
+          ))}
+          {ht != null && (
+            <g>
+              <line x1={x(ht)} x2={x(ht)} y1={padT} y2={H - padB} class="crosshair" />
+              {series.map((s) => {
+                const p = s.points.find((q) => q.t === ht);
+                return p ? <circle key={s.name} cx={x(p.t)} cy={y(p.v)} r={4} fill={s.color} stroke="var(--card)" stroke-width={2} /> : null;
+              })}
+            </g>
+          )}
+        </svg>
         {ht != null && (
-          <g>
-            <line x1={x(ht)} x2={x(ht)} y1={padT} y2={H - padB} class="crosshair" />
-            {series.map((s) => {
-              const p = s.points.find((q) => q.t === ht);
-              return p ? <circle key={s.name} cx={x(p.t)} cy={y(p.v)} r={4} fill={s.color} stroke="var(--card)" stroke-width={2} /> : null;
-            })}
-          </g>
+          <div class="tooltip" style={tipLeft ? { right: `${W - x(ht) + 12}px` } : { left: `${x(ht) + 12}px` }}>
+            <div class="tt-head">{new Date(ht).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</div>
+            {series
+              .map((s) => ({ s, p: s.points.find((q) => q.t === ht) }))
+              .filter((r) => r.p)
+              .sort((a, b) => b.p!.v - a.p!.v)
+              .map(({ s, p }) => (
+                <div key={s.name} class="tt-row"><i style={{ background: s.color }} /><span>{s.name}</span><b>{format(p!.v)}</b></div>
+              ))}
+          </div>
         )}
-      </svg>
-      {ht != null && (
-        <div class="tooltip">
-          <div class="tt-head">{new Date(ht).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</div>
-          {series
-            .map((s) => ({ s, p: s.points.find((q) => q.t === ht) }))
-            .filter((r) => r.p)
-            .sort((a, b) => b.p!.v - a.p!.v)
-            .map(({ s, p }) => (
-              <div key={s.name} class="tt-row"><span style={{ color: s.color }}>●</span> {s.name} <b>{format(p!.v)}</b></div>
-            ))}
-        </div>
+      </div>
+      {!wide && (
+        <ul class="chart-legend">
+          {last.map(({ s, v }) => (
+            <li key={s.name}><i style={{ background: s.color }} /><span>{s.name}</span><b>{format(v)}</b></li>
+          ))}
+        </ul>
       )}
     </div>
   );

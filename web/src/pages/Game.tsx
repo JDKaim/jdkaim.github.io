@@ -24,7 +24,7 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
     <>
       <a class="back" href="#/">← All games</a>
       <div class="game-hero">
-        <div class="gh-top"><span class="eyebrow">{m.label} · {weekLabel(m.matchupPeriod)}</span><StatusPill m={m} /></div>
+        <div class="gh-top"><span class="eyebrow">{m.label} · <span class="nowrap">{weekLabel(m.matchupPeriod)}</span></span><StatusPill m={m} /></div>
         <div class="gh-teams">
           <TeamSide team={a} pts={m.homePoints} proj={m.homeProjected} won={m.winnerId === a.id} status={m.status} />
           <div class="gh-vs">vs</div>
@@ -56,9 +56,9 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
           <Section title="Lineups" sub={m.status === 'upcoming' ? "Player projections are ESPN's. Until kickoff, the team projection up top assumes each manager starts their best available lineup." : "Player projections are ESPN's pregame numbers. Team projections add the unplayed share of each projection to points already scored."}>
             <div class="lineup">
               <div class="lu-head">
-                <span><TeamLogo team={a} size={24} /> {a.name}</span>
+                <span><TeamLogo team={a} size={24} /><b>{a.name}</b></span>
                 <span />
-                <span class="r">{b.name} <TeamLogo team={b} size={24} /></span>
+                <span class="r"><b>{b.name}</b><TeamLogo team={b} size={24} /></span>
               </div>
               {boxA.starters.map((pa, i) => {
                 const pb = boxB.starters[i];
@@ -71,14 +71,14 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
                 );
               })}
               <div class="lu-row total">
-                <div><b>{pts(boxA.points)}</b> <span class="muted">proj {pts(boxA.projected)}</span></div>
+                <div class="lu-total"><b>{pts(boxA.points)}</b><span class="muted">proj {pts(boxA.projected)}</span></div>
                 <div class="lu-slot">Total</div>
-                <div class="r"><span class="muted">proj {pts(boxB.projected)}</span> <b>{pts(boxB.points)}</b></div>
+                <div class="lu-total r"><b>{pts(boxB.points)}</b><span class="muted">proj {pts(boxB.projected)}</span></div>
               </div>
             </div>
           </Section>
 
-          <div class="grid-2 tight">
+          <div class="grid-2 stats-row">
             <BoxStats box={boxA} name={a.name} />
             <BoxStats box={boxB} name={b.name} />
           </div>
@@ -113,7 +113,7 @@ function PlayerCell({ p, right }: { p: PlayerLine; right?: boolean }) {
     <div class={`pc ${right ? 'r' : ''} ${p.game.state === 'live' ? 'is-live' : ''}`}>
       <Headshot p={p} size={46} />
       <div class="pc-info">
-        <div class="pc-name">{p.name}{p.injuryStatus && <span class="inj">{p.injuryStatus.replace('_', ' ').slice(0, 1)}</span>}</div>
+        <div class="pc-name"><span>{p.name}</span>{p.injuryStatus && <span class="inj" title={p.injuryStatus.replace('_', ' ')}>{p.injuryStatus.slice(0, 1)}</span>}</div>
         <div class="pc-meta">{p.pos} · {p.proTeam} {p.opponent ?? ''}</div>
         <GameStatus p={p} />
       </div>
@@ -154,10 +154,10 @@ function Bench({ box, name }: { box: TeamBox; name: string }) {
           <div class="bench-row" key={p.id}>
             <Headshot p={p} size={32} />
             <div class="pc-info">
-              <div class="pc-name">{p.name}{p.slot === 'IR' && <span class="inj">IR</span>}</div>
+              <div class="pc-name"><span>{p.name}</span>{p.slot === 'IR' && <span class="inj">IR</span>}</div>
               <div class="pc-meta">{p.pos} · {p.proTeam}</div>
             </div>
-            <div class="pc-score sm">{p.game.state === 'pre' ? `proj ${pts(p.projected)}` : pts(p.points)}</div>
+            <div class="pc-score sm">{p.game.state === 'pre' ? <><span class="muted">proj</span> {pts(p.projected)}</> : pts(p.points)}</div>
           </div>
         ))}
       </div>

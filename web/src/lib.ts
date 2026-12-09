@@ -57,7 +57,8 @@ export function american(p: number): string {
   if (p >= 1) return 'LOCK';
   const raw = p >= 0.5 ? (-100 * p) / (1 - p) : (100 * (1 - p)) / p;
   const r = Math.round(raw / 10) * 10;
-  return r > 0 ? `+${r.toLocaleString()}` : `${r.toLocaleString()}`;
+  // A true minus sign keeps negative and positive lines the same width.
+  return r > 0 ? `+${r.toLocaleString()}` : `\u2212${(-r).toLocaleString()}`;
 }
 
 export const pts = (x: number) => x.toFixed(1);
