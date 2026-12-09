@@ -42,7 +42,7 @@ For frontend work, run `npm run dev:web` alongside the server (Vite proxies `/ap
 
 1. Create a **Linux** Web App, runtime **Node 22 LTS**, plan **Basic B1 or higher**.
 2. Configuration → General settings: **Always On = On**, startup command `node dist/server/index.js`.
-3. Configuration → Application settings: `ESPN_S2`, `SWID`, `LEAGUE_ID=2119738`, `SEASON=2026`, `SCM_DO_BUILD_DURING_DEPLOYMENT=false`.
+3. Configuration → Application settings: `ESPN_S2`, `SWID`, `LEAGUE_ID=2119738`, `SEASON=2026`, `PUBLIC_URL=https://playoffs.jdkaim.com` (used for link-preview URLs instead of trusting the Host header), `SCM_DO_BUILD_DURING_DEPLOYMENT=false`.
 4. Download the publish profile. In GitHub: add secret `AZURE_WEBAPP_PUBLISH_PROFILE` and repository variable `AZURE_WEBAPP_NAME`. Pushes to `main` deploy automatically.
 
 ### Custom domain (GoDaddy)

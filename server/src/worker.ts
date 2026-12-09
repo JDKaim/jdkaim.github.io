@@ -20,13 +20,14 @@ export function runSimulation(plan: SimPlan): Promise<SimOutput> {
   worker ??= new Worker(new URL('./worker.js', import.meta.url));
   const w = worker;
   return new Promise((resolve, reject) => {
-    const onMsg = (m: any) => {
-      w.off('error', onErr);
-      m.ok ? resolve(m.result) : reject(new Error(m.error));
-    };
-    const onErr = (e: Error) => { w.off('message', onMsg); worker = null; reject(e); };
+    const done = () => { w.off('message', onMsg); w.off('error', onErr); w.off('exit', onExit); };
+    const onMsg = (m: any) => { done(); m.ok ? resolve(m.result) : reject(new Error(m.error)); };
+    const onErr = (e: Error) => { done(); worker = null; reject(e); };
+    // If the worker dies without an error event (e.g. out of memory), fail this run and start fresh next time.
+    const onExit = (code: number) => { done(); worker = null; reject(new Error(`simulation worker exited (${code})`)); };
     w.once('message', onMsg);
     w.once('error', onErr);
+    w.once('exit', onExit);
     w.postMessage(plan);
   });
 }
