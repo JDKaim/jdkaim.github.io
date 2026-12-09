@@ -13,7 +13,7 @@ export interface Store {
   pro?: { at: number; map: Map<number, ProTeam> };
   season?: { at: number; info: SeasonInfo };
   /** Packed per-run outcomes for the what-if page (see SimOutput.scenario). */
-  scenario?: { ids: number[]; period: number; data: string } | null;
+  scenario?: { ids: number[]; period: number; data: string; toilet: string } | null;
   boxCache: Map<string, any[]>; // `${mp}:${sp}` -> schedule entries (completed scoring periods only)
 }
 
@@ -182,7 +182,7 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     teams, periods, currentPeriod: cmp, mpWeeks, posted, regular, fixed, weeks,
     runs: Number(process.env.SIM_RUNS ?? 60000), seed: 20261209,
   });
-  store.scenario = scenario ? { ids: scenario.ids, period: scenario.period, data: Buffer.from(scenario.runs.buffer, scenario.runs.byteOffset, scenario.runs.byteLength).toString('base64') } : null;
+  store.scenario = scenario ? { ids: scenario.ids, period: scenario.period, data: Buffer.from(scenario.runs.buffer, scenario.runs.byteOffset, scenario.runs.byteLength).toString('base64'), toilet: Buffer.from(scenario.toilet.buffer, scenario.toilet.byteOffset, scenario.toilet.byteLength).toString('base64') } : null;
   const ROUNDS_BY_MP: Record<number, string[]> = {
     [periods.qf]: ['qf', 'ladder1'], [periods.sf]: ['sf', 'fifth', 'ladder2'], [periods.final]: ['final', 'third', 'toilet'],
   };

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Section, TeamLogo } from '../components';
 import { pct, teamMap, weekLabel, type LeagueState, type Team } from '../lib';
 
-type Scenario = { ids: number[]; period: number; runs: Uint32Array };
+type Scenario = { ids: number[]; period: number; runs: Uint32Array; toilet: Uint8Array | null };
 
 function useScenario(updatedAt: number) {
   const [sc, setSc] = useState<Scenario | null>(null);
@@ -11,10 +11,13 @@ function useScenario(updatedAt: number) {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!d?.data) return;
-        const bin = atob(d.data);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        setSc({ ids: d.ids, period: d.period, runs: new Uint32Array(bytes.buffer) });
+        const decode = (b64: string) => {
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return bytes;
+        };
+        setSc({ ids: d.ids, period: d.period, runs: new Uint32Array(decode(d.data).buffer), toilet: d.toilet ? decode(d.toilet) : null });
       })
       .catch(() => {});
   }, [updatedAt]);
@@ -85,6 +88,7 @@ export function WhatIf({ s }: { s: LeagueState }) {
   const cur = s.currentMatchupPeriod;
   const [picks, setPicks] = useState<Record<string, SidePick | undefined>>({});
   const [tbPick, setTbPick] = useState<number | undefined>();
+  const [tbIn, setTbIn] = useState<number[]>([]);
   const { bracket, lad, byKey, ladderTeams } = useMemo(() => buildGames(s), [s]);
 
   const pickable = (g: Game) => g.result == null && (g.final ? cur <= FINAL : g.period === cur || g.period === cur + 1);
@@ -105,15 +109,20 @@ export function WhatIf({ s }: { s: LeagueState }) {
     const pos = new Map(sc.ids.map((id, i) => [id, i]));
     const active = [...bracket, ...lad].filter((g) => picks[g.key] && pickable(g));
     const tbIdx = tbPick != null ? pos.get(tbPick) : undefined;
+    const inIdx = tbIn.map((id) => pos.get(id)!);
     const n0 = sc.ids.length;
     const champ = new Float64Array(n0), tb = new Float64Array(n0);
-    const baseChamp = new Float64Array(n0), baseTb = new Float64Array(n0);
+    const baseChamp = new Float64Array(n0), baseTb = new Float64Array(n0), inTb = new Float64Array(n0);
     let n = 0;
     for (let r = 0; r < sc.runs.length; r++) {
       const w = sc.runs[r];
       const ci = (w >>> 24) & 15, ti = (w >>> 28) & 15;
       baseChamp[ci]++; baseTb[ti]++;
       if (tbIdx != null && ti !== tbIdx) continue;
+      if (inIdx.length && sc.toilet) {
+        const t = sc.toilet[r], a = t & 15, b = t >> 4;
+        if (!inIdx.every((i) => i === a || i === b)) continue;
+      }
       // Resolve slots for this simulated postseason.
       const memo = new Map<string, number>();
       const team = (side: Side): number => {
@@ -142,14 +151,15 @@ export function WhatIf({ s }: { s: LeagueState }) {
       for (const g of active) if (winner(g) !== team(g[picks[g.key]!])) { ok = false; break; }
       if (!ok) continue;
       n++; champ[ci]++; tb[ti]++;
+      if (sc.toilet) { const t = sc.toilet[r]; inTb[t & 15]++; inTb[t >> 4]++; }
     }
     const total = sc.runs.length;
-    const rows = sc.ids.map((id, i) => ({ id, title: n ? champ[i] / n : 0, titleBase: baseChamp[i] / total, tb: n ? tb[i] / n : 0, tbBase: baseTb[i] / total }));
+    const rows = sc.ids.map((id, i) => ({ id, title: n ? champ[i] / n : 0, titleBase: baseChamp[i] / total, tb: n ? tb[i] / n : 0, tbBase: baseTb[i] / total, inTb: n ? inTb[i] / n : 0 }));
     return { n, total, rows };
-  }, [sc, picks, tbPick, bracket, lad]);
+  }, [sc, picks, tbPick, tbIn, bracket, lad]);
 
   const tbBase = result ? new Map(result.rows.map((r) => [r.id, r.tbBase])) : new Map<number, number>();
-  const nPicks = Object.entries(picks).filter(([k, v]) => v && pickable(byKey.get(k)!)).length + (tbPick != null ? 1 : 0);
+  const nPicks = Object.entries(picks).filter(([k, v]) => v && pickable(byKey.get(k)!)).length + (tbPick != null ? 1 : 0) + tbIn.length;
 
   const Delta = ({ now, base }: { now: number; base: number }) => {
     const d = now - base;
@@ -210,6 +220,34 @@ export function WhatIf({ s }: { s: LeagueState }) {
   };
 
   const champId = known({ from: 'final', take: 'W' });
+
+  // Ladder records in this scenario: regular season plus any ladder games your picks settle.
+  const rowById = new Map((result?.rows ?? []).map((r) => [r.id, r]));
+  const race = ladderTeams.map((id) => {
+    const t = teams.get(id)!;
+    let w = t.wins, l = t.losses, open = 0;
+    for (const g of lad) {
+      const a = known(g.a), b = known(g.b);
+      if (a !== id && b !== id) {
+        const cands = [...(a == null ? feeders(g.a) : []), ...(b == null ? feeders(g.b) : [])];
+        if (cands.includes(id)) open++;
+        continue;
+      }
+      const win = known({ from: g.key, take: 'W' });
+      if (win == null) open++; else if (win === id) w++; else l++;
+    }
+    return { id, w, l, open, pf: t.pointsFor, tied: false };
+  }).sort((x, y) => y.w - x.w || y.pf - x.pf);
+  const cut = race.length - 2;
+  let tieNote = '';
+  if (race.length > 2 && race.every((r) => !r.open)) {
+    const edge = race[cut].w;
+    const tiedTeams = race.filter((r) => r.w === edge);
+    if (tiedTeams.length > 1 && race[cut - 1].w === edge) {
+      tiedTeams.forEach((r) => (r.tied = true));
+      tieNote = `${tiedTeams.map((r) => teams.get(r.id)?.name).join(', ')} would be tied at ${edge}–${race[cut].l}. Points for from Weeks 14–15 decide it, so pick who you think falls short.`;
+    }
+  }
   const finalGame = bracket[4];
 
   return (
@@ -265,9 +303,30 @@ export function WhatIf({ s }: { s: LeagueState }) {
           <div class="wi-col">
             <div class="wi-col-head">Toilet Bowl <span>Weeks 16–17</span></div>
             <div class="wi-col-body">
+            <div class="card wi-race">
+              <div class="wi-game-head"><span class="eyebrow">Worst-record race</span><span class="muted">Wks 1–15</span></div>
+              <p class="wi-note">Ties on record go to points for. Tap the two teams you think end up in the Toilet Bowl.</p>
+              {race.map((r, i) => {
+                const t = teams.get(r.id)!;
+                const on = tbIn.includes(r.id);
+                return (
+                  <div key={r.id}>
+                    {i === race.length - 2 && <div class="wi-cut"><span>Toilet Bowl</span></div>}
+                    <button class={`wi-race-row ${on ? 'on' : ''} ${r.tied ? 'tied' : ''}`} onClick={() => setTbIn(on ? tbIn.filter((x) => x !== r.id) : [...tbIn, r.id].slice(-2))}>
+                      <TeamLogo team={t} size={22} />
+                      <span class="wi-name">{t.name}</span>
+                      <span class="wi-rec">{r.w}–{r.l}{r.open ? <span class="muted">{` +${r.open}`}</span> : null}</span>
+                      <span class="wi-pf muted">{Math.round(t.pointsFor).toLocaleString()} PF</span>
+                      <span class="wi-odds">{result ? pct(rowById.get(r.id)?.inTb ?? 0) : ''}</span>
+                    </button>
+                  </div>
+                );
+              })}
+              {tieNote && <p class="wi-tie">{tieNote}</p>}
+            </div>
             <div class="card wi-game wi-toilet">
               <div class="wi-game-head"><span class="eyebrow">Who takes the punishment?</span></div>
-              {ladderTeams.filter((id) => (tbBase.get(id) ?? 1) > 0).map((id) => {
+              {(tbIn.length === 2 ? tbIn : ladderTeams.filter((id) => (tbBase.get(id) ?? 1) > 0)).map((id) => {
                 const t = teams.get(id)!;
                 return (
                   <button key={id} class={`wi-team ${tbPick === id ? 'on lose' : tbPick != null ? 'off' : ''}`} onClick={() => setTbPick(tbPick === id ? undefined : id)}>
@@ -282,7 +341,7 @@ export function WhatIf({ s }: { s: LeagueState }) {
       </Section>
       <Section title="Odds in this scenario" sub={result ? (nPicks ? `${result.n.toLocaleString()} of ${result.total.toLocaleString()} simulations match your picks (${pct(result.n / result.total)}).` : 'Make some picks above. Changes are shown in percentage points.') : 'Loading simulations…'}>
         {nPicks > 0 && (
-          <button class="wi-reset" onClick={() => { setPicks({}); setTbPick(undefined); }}>Clear all picks</button>
+          <button class="wi-reset" onClick={() => { setPicks({}); setTbPick(undefined); setTbIn([]); }}>Clear all picks</button>
         )}
         {result && result.n === 0 && <p class="muted">None of the simulations match these picks. Some combinations can't happen together (for example, two teams that would have to play each other both winning).</p>}
         {result && result.n > 0 && (

@@ -24,7 +24,7 @@ export interface SimPlan {
 export type SimOutput = SimResult & {
   meanScores: Record<string, number>;
   /** One packed word per run for the what-if page: bits 0-11 = team i won this week, 12-23 = won next week, 24-27 = champion, 28-31 = Toilet Bowl loser. */
-  scenario: { ids: number[]; period: number; runs: Uint32Array } | null;
+  scenario: { ids: number[]; period: number; runs: Uint32Array; toilet: Uint8Array } | null;
 };
 
 type Round = 'qf' | 'sf' | 'final' | 'third' | 'fifth' | 'ladder1' | 'ladder2' | 'toilet';
@@ -83,6 +83,8 @@ export function simulate(plan: SimPlan): SimOutput {
   const tbBoom = new Float64Array(np * n), tbBust = new Float64Array(np * n);
   const scenarioOk = n <= 12;
   const scenarioRuns = scenarioOk ? new Uint32Array(runs) : null;
+  // The two Toilet Bowl teams per run (low nibble, high nibble), so the what-if page can settle tiebreakers.
+  const scenarioToilet = scenarioOk ? new Uint8Array(runs) : null;
 
   for (let r = 0; r < runs; r++) {
     for (const w of compiled) sampleWeek(w, rng, weekScores.get(w.sp)!, w === cur ? chosen : undefined);
@@ -175,6 +177,7 @@ export function simulate(plan: SimPlan): SimOutput {
         word |= 1 << (shift + idx.get(g.aWon ? g.a : g.b)!);
       }
       scenarioRuns[r] = word >>> 0;
+      scenarioToilet![r] = (idx.get(tbA)! & 15) | ((idx.get(tbB)! & 15) << 4);
     }
     const seenNext = new Set<number>();
     const seenLadder = new Set<number>();
@@ -288,5 +291,5 @@ export function simulate(plan: SimPlan): SimOutput {
 
   const meanScores: Record<string, number> = {};
   for (const [k, v] of meanAcc) meanScores[k] = Math.round((v / runs) * 100) / 100;
-  return { runs, ms: Date.now() - t0, teams: odds, pairings, rooting, meanScores, scenario: scenarioRuns ? { ids, period: plan.currentPeriod, runs: scenarioRuns } : null };
+  return { runs, ms: Date.now() - t0, teams: odds, pairings, rooting, meanScores, scenario: scenarioRuns ? { ids, period: plan.currentPeriod, runs: scenarioRuns, toilet: scenarioToilet! } : null };
 }

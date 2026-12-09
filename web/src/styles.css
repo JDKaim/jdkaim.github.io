@@ -448,3 +448,15 @@ td .down { color: var(--bad); font-weight: 700; }
   .wi-bracket { grid-template-columns: minmax(0, 1fr); gap: 22px; }
   .wi-col:not(:last-child) .wi-game::after { display: none; }
 }
+.wi-race { display: grid; gap: 4px; }
+.wi-note { margin: 2px 0 6px; font-size: 12.5px; color: var(--text-2); }
+.wi-race-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto 40px; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; text-align: left; }
+.wi-race-row:hover { background: var(--card-2); }
+.wi-race-row.on { border-color: var(--bad); background: rgba(235, 98, 99, 0.1); }
+.wi-race-row.tied .wi-rec { color: #f5b942; }
+.wi-rec { font-weight: 750; font-variant-numeric: tabular-nums; }
+.wi-pf { font-size: 12px; font-variant-numeric: tabular-nums; }
+.wi-odds { text-align: right; font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.wi-cut { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: #c08a52; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.wi-cut::before, .wi-cut::after { content: ''; flex: 1; border-top: 1px dashed #6b5236; }
+.wi-tie { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(245, 185, 66, 0.1); border: 1px solid rgba(245, 185, 66, 0.35); font-size: 12.5px; }
