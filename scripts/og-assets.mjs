@@ -39,7 +39,7 @@ const out = await p.evaluate(async ({ CHARS, SIZES, favicon }) => {
   glow.addColorStop(0, 'rgba(242,184,75,0.22)'); glow.addColorStop(1, 'rgba(242,184,75,0)');
   g.fillStyle = glow; g.fillRect(0, 0, W, H);
   const img = new Image(); img.src = 'data:image/svg+xml;base64,' + favicon; await img.decode();
-  g.drawImage(img, 1036, 48, 100, 100);
+  g.drawImage(img, 1072, 44, 64, 64);
   g.fillStyle = '#f2b84b'; g.font = '800 22px I'; g.letterSpacing = '4px';
   g.fillText('LUNCH LADS PLAYOFFS', 64, 78);
   g.letterSpacing = '0px';
