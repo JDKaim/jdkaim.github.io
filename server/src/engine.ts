@@ -10,6 +10,10 @@ export const fits = (pos: string, slot: Slot) => (slot === 'FLEX' ? FLEX_OK.has(
 export interface SimPlayer {
   id: number;
   pos: string;
+  /** Display info (used for the rooting guide). */
+  name?: string;
+  team?: number;
+  nfl?: string;
   /** Points already scored (live/final games). */
   base: number;
   /** Expected points still to come = remaining share x projection. */
@@ -178,21 +182,28 @@ function playerPoints(w: CompiledWeek, i: number, rng: Rng): number {
  * by projection later), and the chosen players' scores (correlated within NFL games, skewed per position).
  * Writes team totals into out.
  */
-export function sampleWeek(w: CompiledWeek, rng: Rng, out: Map<number, number>) {
+export function sampleWeek(w: CompiledWeek, rng: Rng, out: Map<number, number>, chosen?: Float64Array) {
   runStamp++;
   const { n, avail } = w;
+  if (chosen) chosen.fill(NaN);
   for (let i = 0; i < n; i++) avail[i] = rng.uniform() < w.pAvail[i] ? 1 : 0;
   const used = w.used;
   for (const t of w.teams) {
     const stamp = ++w.stamp;
     let total = 0;
-    for (let k = 0; k < t.locked.length; k++) total += playerPoints(w, t.locked[k], rng);
+    for (let k = 0; k < t.locked.length; k++) {
+      const v = playerPoints(w, t.locked[k], rng);
+      if (chosen) chosen[t.locked[k]] = v;
+      total += v;
+    }
     for (const list of t.open) {
       for (let k = 0; k < list.length; k++) {
         const i = list[k];
         if (used[i] === stamp || !avail[i]) continue;
         used[i] = stamp;
-        total += playerPoints(w, i, rng);
+        const v = playerPoints(w, i, rng);
+        if (chosen) chosen[i] = v;
+        total += v;
         break;
       }
     }

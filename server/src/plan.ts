@@ -68,7 +68,7 @@ export function buildWeekPlan(o: PlanOptions): WeekPlan {
       }
       if (o.fixedLineups) pAvail = 1;
       const i = players.length;
-      players.push({ id: p.id, pos, base, rest, scale: rest > 0 ? Math.sqrt(Math.max(proj, 1)) * k * Math.sqrt(frac) : 0, pAvail });
+      players.push({ id: p.id, pos, name: p.fullName, team: teamId, nfl: pt?.abbrev ?? 'FA', base, rest, scale: rest > 0 ? Math.sqrt(Math.max(proj, 1)) * k * Math.sqrt(frac) : 0, pAvail });
       meta.push({ team: teamId, nflGame: game?.id ?? null, proTeam: p.proTeamId });
 
       if (o.fixedLineups) {

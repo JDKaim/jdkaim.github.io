@@ -4,7 +4,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { buildState, makeStore } from './league.js';
-import type { HistoryPoint, LeagueState } from './types.js';
+import type { HistoryPoint, LeagueState, SwingEvent } from './types.js';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const POLL_MS = Number(process.env.POLL_MINUTES ?? 5) * 60_000;
@@ -46,8 +46,39 @@ async function getLogo(id: number) {
   return entry;
 }
 
-function record(s: LeagueState) {
+/** Finds the biggest win-probability swings since the last poll and the player most responsible. */
+function swings(prev: LeagueState | null, s: LeagueState): SwingEvent[] {
+  if (!prev) return [];
+  const events: SwingEvent[] = [];
+  for (const m of s.matchups) {
+    if (m.status !== 'live' || m.homeWinProb == null || m.awayId == null) continue;
+    const before = prev.matchups.find((x) => x.id === m.id);
+    if (before?.homeWinProb == null) continue;
+    const delta = m.homeWinProb - before.homeWinProb;
+    if (Math.abs(delta) < 0.05) continue;
+    let best: SwingEvent | null = null;
+    for (const teamId of [m.homeId, m.awayId]) {
+      const now = m.boxes?.[teamId]?.at(-1);
+      const then = before.boxes?.[teamId]?.find((b) => b.scoringPeriod === now?.scoringPeriod);
+      if (!now || !then) continue;
+      for (const p of now.starters) {
+        const added = p.points - (then.starters.find((q) => q.id === p.id)?.points ?? 0);
+        // Credit the player whose points moved the needle in the direction of the swing.
+        const helps = (teamId === m.homeId ? 1 : -1) * Math.sign(delta) * added;
+        if (helps > 0 && (!best || Math.abs(added) > Math.abs(best.points))) {
+          best = { t: s.updatedAt, matchupId: m.id, wp: m.homeWinProb, delta, playerId: p.id, name: p.name, points: Math.round(added * 10) / 10, teamId };
+        }
+      }
+    }
+    if (best) events.push(best);
+  }
+  return events;
+}
+
+function record(s: LeagueState, prev: LeagueState | null) {
   const pt: HistoryPoint = { t: s.updatedAt, title: {}, toilet: {}, games: {} };
+  const ev = swings(prev, s);
+  if (ev.length) pt.events = ev;
   for (const o of s.sim.teams) {
     if (o.title > 0) pt.title[o.teamId] = round3(o.title);
     if (o.toiletLoser > 0) pt.toilet[o.teamId] = round3(o.toiletLoser);
@@ -68,6 +99,7 @@ async function poll() {
   const t0 = Date.now();
   try {
     const s = await buildState(cfg, store);
+    const prev = state;
     for (const t of s.teams) {
       if (!t.logo) continue;
       if (logoSources.get(t.id) !== t.logo) logoCache.delete(t.id);
@@ -76,7 +108,7 @@ async function poll() {
     }
     state = s;
     stateGz = gzipSync(JSON.stringify(s));
-    record(s);
+    record(s, prev);
     lastError = null;
     console.log(`poll ok in ${Date.now() - t0}ms (sim ${s.sim.ms}ms, ${s.sim.runs} runs)`);
   } catch (e: any) {
@@ -106,6 +138,7 @@ createServer((req, res) => {
     return res.end(gz ? stateGz : JSON.stringify(state));
   }
   if (url.pathname === '/api/history') return json(history);
+  if (url.pathname === '/api/scenarios') return store.scenario ? json(store.scenario) : json({ error: 'warming up' }, 503);
   const logo = url.pathname.match(/^\/api\/logo\/(\d+)$/);
   if (logo) {
     getLogo(Number(logo[1]))

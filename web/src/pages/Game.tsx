@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { GameStatus, Headshot, LineChart, Section, SplitBar, StatusPill, TeamLogo } from '../components';
 import { pct, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
-import type { PlayerLine, TeamBox } from '../../../server/src/types';
+import type { PlayerLine, SwingEvent, TeamBox } from '../../../server/src/types';
+import { RootingPanel } from './Rooting';
 
 export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint[]; id: string }) {
   const teams = teamMap(s);
@@ -19,6 +20,8 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
   const boxB = boxesB.find((x) => x.scoringPeriod === sp);
 
   const wp = history.filter((h) => h.games[m.id] != null).map((h) => ({ t: h.t, v: h.games[m.id] }));
+  const swings = history.flatMap((h) => h.events ?? []).filter((e) => e.matchupId === m.id);
+  const swingText = (e: SwingEvent) => `${e.name} ${e.points >= 0 ? '+' : ''}${pts(e.points)} pts → ${teams.get(e.teamId)?.name} ${Math.round(Math.abs(e.delta) * 100)}% swing`;
 
   return (
     <>
@@ -40,9 +43,35 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
       </div>
 
       {wp.length > 1 && (
-        <Section title="Win probability">
-          <LineChart series={[{ name: a.name, color: 'var(--home)', points: wp }, { name: b.name, color: 'var(--away)', points: wp.map((x) => ({ t: x.t, v: 1 - x.v })) }]} />
+        <Section title="Win probability" sub={swings.length ? 'Numbered points mark the biggest swings and the player behind each one.' : undefined}>
+          <LineChart
+            series={[{ name: a.name, color: 'var(--home)', points: wp }, { name: b.name, color: 'var(--away)', points: wp.map((x) => ({ t: x.t, v: 1 - x.v })) }]}
+            markers={swings.map((e) => ({ t: e.t, v: e.wp, label: swingText(e) }))}
+          />
+          {swings.length > 0 && (
+            <div class="swings">
+              {swings.map((e, i) => {
+                const gain = e.teamId === a.id ? e.delta : -e.delta;
+                return (
+                  <div class="swing" key={i}>
+                    <span class="swing-n">{i + 1}</span>
+                    <span class="swing-text">
+                      <span class="muted">{new Date(e.t).toLocaleTimeString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>{' '}
+                      <b>{e.name}</b> {e.points >= 0 ? '+' : ''}{pts(e.points)} pts → {teams.get(e.teamId)?.name} <span class={gain >= 0 ? 'up' : 'down'}>{gain >= 0 ? '+' : '−'}{Math.round(Math.abs(gain) * 100)}%</span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </Section>
+      )}
+
+      {m.status !== 'final' && (
+        <div class="grid-2 tight">
+          <RootingPanel s={s} teamId={a.id} />
+          <RootingPanel s={s} teamId={b.id} />
+        </div>
       )}
 
       {periods.length > 1 && (

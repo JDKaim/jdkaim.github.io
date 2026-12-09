@@ -94,11 +94,40 @@ export interface TeamOdds {
   finalOpponents: { teamId: number; face: number; beat: number }[];
 }
 
+export interface RootingEntry {
+  playerId: number;
+  name: string;
+  pos: string;
+  nfl: string;
+  fantasyTeamId: number;
+  /** Change in the team's title odds (or Toilet Bowl loss odds) between this player beating and missing his projection. */
+  impact: number;
+}
+
+export interface Rooting {
+  kind: 'title' | 'toilet';
+  rootFor: RootingEntry[];
+  rootAgainst: RootingEntry[];
+}
+
 export interface SimResult {
   runs: number;
   ms: number;
   teams: TeamOdds[];
   pairings: PairingOdds[];
+  /** Rooting guide for the week in progress, by fantasy team id. */
+  rooting?: Record<number, Rooting>;
+}
+
+export interface SwingEvent {
+  t: number;
+  matchupId: string;
+  wp: number; // home win probability after the swing
+  delta: number; // change in home win probability
+  playerId: number;
+  name: string;
+  points: number; // points the player added in the interval
+  teamId: number; // fantasy team the player plays for
 }
 
 export interface HistoryPoint {
@@ -106,6 +135,7 @@ export interface HistoryPoint {
   title: Record<number, number>;
   toilet: Record<number, number>;
   games: Record<string, number>; // matchup id -> home win prob
+  events?: SwingEvent[];
 }
 
 export interface LeagueState {

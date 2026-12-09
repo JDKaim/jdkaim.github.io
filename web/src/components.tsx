@@ -171,10 +171,12 @@ const truncate = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).tri
 
 /** Minimal multi-line chart in SVG with a hover crosshair. Wide charts get end labels; narrow ones a legend. */
 export function LineChart({
-  series, height = 260, yMax = 1, format = (v: number) => pct(v),
+  series, height = 260, yMax = 1, format = (v: number) => pct(v), markers = [],
 }: {
   series: { name: string; color: string; points: { t: number; v: number }[] }[];
   height?: number; yMax?: number; format?: (v: number) => string;
+  /** Numbered markers on the first series (e.g. big swings), labelled in a list below the chart. */
+  markers?: { t: number; v: number; label: string }[];
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const [ref, width] = useWidth(720);
@@ -242,6 +244,13 @@ export function LineChart({
                 {truncate(e.s.name, labelChars)} <tspan class="end-val">{format(e.v)}</tspan>
                 <title>{e.s.name}</title>
               </text>
+            </g>
+          ))}
+          {markers.map((m, i) => (
+            <g key={i} class="marker">
+              <circle cx={x(m.t)} cy={y(m.v)} r={9} fill="var(--card)" stroke={series[0]?.color} stroke-width={2} />
+              <text x={x(m.t)} y={y(m.v) + 4} text-anchor="middle">{i + 1}</text>
+              <title>{m.label}</title>
             </g>
           ))}
           {ht != null && (

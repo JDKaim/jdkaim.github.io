@@ -1,6 +1,6 @@
 // Monte Carlo simulation of the rest of the playoffs, consolation ladder and Toilet Bowl,
 // built on the player-level engine (correlated, skewed player scores; availability; lineup choices).
-import type { PairingOdds, SimResult, Team, TeamOdds } from './types.js';
+import type { PairingOdds, Rooting, RootingEntry, SimResult, Team, TeamOdds } from './types.js';
 import { compileWeek, makeRng, sampleWeek, type WeekPlan } from './engine.js';
 
 export interface SimPlan {
@@ -21,7 +21,11 @@ export interface SimPlan {
   seed: number;
 }
 
-export type SimOutput = SimResult & { meanScores: Record<string, number> };
+export type SimOutput = SimResult & {
+  meanScores: Record<string, number>;
+  /** One packed word per run for the what-if page: bits 0-11 = team i won this week, 12-23 = won next week, 24-27 = champion, 28-31 = Toilet Bowl loser. */
+  scenario: { ids: number[]; period: number; runs: Uint32Array } | null;
+};
 
 type Round = 'qf' | 'sf' | 'final' | 'third' | 'fifth' | 'ladder1' | 'ladder2' | 'toilet';
 const ROUND_LABEL: Record<Round, string> = {
@@ -69,8 +73,19 @@ export function simulate(plan: SimPlan): SimOutput {
     (plan.mpWeeks[mp] ?? [mp]).reduce((s, sp) => s + (plan.fixed[`${id}:${sp}`] ?? 0), 0))]));
   const liveSps = new Map(allMps.map((mp) => [mp, (plan.mpWeeks[mp] ?? [mp]).filter((sp) => weekScores.has(sp))]));
 
+  // Rooting guide: for the week in progress, how each started player's result moves every team's odds.
+  const cur = compiled[0] && plan.weeks[0].sp <= (plan.mpWeeks[plan.currentPeriod] ?? [plan.currentPeriod]).at(-1)! ? compiled[0] : null;
+  const curPlan = cur ? plan.weeks[0] : null;
+  const chosen = cur ? new Float64Array(cur.n) : undefined;
+  const np = cur?.n ?? 0;
+  const boomN = new Float64Array(np), bustN = new Float64Array(np);
+  const titleBoom = new Float64Array(np * n), titleBust = new Float64Array(np * n);
+  const tbBoom = new Float64Array(np * n), tbBust = new Float64Array(np * n);
+  const scenarioOk = n <= 12;
+  const scenarioRuns = scenarioOk ? new Uint32Array(runs) : null;
+
   for (let r = 0; r < runs; r++) {
-    for (const w of compiled) sampleWeek(w, rng, weekScores.get(w.sp)!);
+    for (const w of compiled) sampleWeek(w, rng, weekScores.get(w.sp)!, w === cur ? chosen : undefined);
     for (const mp of allMps) {
       const tab = scoreTab.get(mp)!, fx = fixedPart.get(mp)!, sps = liveSps.get(mp)!;
       for (let i = 0; i < n; i++) {
@@ -143,6 +158,24 @@ export function simulate(plan: SimPlan): SimOutput {
     rOpp.face++;
     finalOpp[idx.get(ru)!].set(c, rOpp);
 
+    if (cur && chosen) {
+      const ti = idx.get(tbLoser)!;
+      for (let i = 0; i < np; i++) {
+        const v = chosen[i];
+        if (v !== v) continue;
+        if (v > cur.base[i] + cur.rest[i]) { boomN[i]++; titleBoom[i * n + ci]++; tbBoom[i * n + ti]++; }
+        else { bustN[i]++; titleBust[i * n + ci]++; tbBust[i * n + ti]++; }
+      }
+    }
+    if (scenarioRuns) {
+      let word = ((ci & 15) << 24) | ((idx.get(tbLoser)! & 15) << 28);
+      for (const g of games) {
+        const shift = g.p === plan.currentPeriod ? 0 : g.p === plan.currentPeriod + 1 ? 12 : -1;
+        if (shift < 0) continue;
+        word |= 1 << (shift + idx.get(g.aWon ? g.a : g.b)!);
+      }
+      scenarioRuns[r] = word >>> 0;
+    }
     const seenNext = new Set<number>();
     const seenLadder = new Set<number>();
     for (const g of games) {
@@ -226,7 +259,34 @@ export function simulate(plan: SimPlan): SimOutput {
     };
   });
 
+  let rooting: Record<number, Rooting> | undefined;
+  if (cur && curPlan) {
+    rooting = {};
+    for (let t = 0; t < n; t++) {
+      const playoff = bySeed.indexOf(ids[t]) < 6;
+      const entries: RootingEntry[] = [];
+      for (let i = 0; i < np; i++) {
+        if (boomN[i] < runs * 0.05 || bustN[i] < runs * 0.05) continue;
+        const [B, U] = playoff ? [titleBoom, titleBust] : [tbBoom, tbBust];
+        // For the Toilet Bowl, a good player result is one that lowers the team's chance of losing it.
+        const raw = B[i * n + t] / boomN[i] - U[i * n + t] / bustN[i];
+        // Weighted by how often he's actually in the lineup (a backup who rarely plays matters less).
+        const impact = (playoff ? raw : -raw) * ((boomN[i] + bustN[i]) / runs);
+        if (Math.abs(impact) < 0.005) continue;
+        const p = curPlan.players[i];
+        entries.push({ playerId: p.id, name: p.name ?? '', pos: p.pos, nfl: p.nfl ?? '', fantasyTeamId: p.team ?? 0, impact: Math.round(impact * 1000) / 1000 });
+      }
+      if (playoff && champ[t] === 0) continue;
+      if (!playoff && toilet[t] === 0) continue;
+      rooting[ids[t]] = {
+        kind: playoff ? 'title' : 'toilet',
+        rootFor: entries.filter((e) => e.impact > 0).sort((a, b) => b.impact - a.impact).slice(0, 6),
+        rootAgainst: entries.filter((e) => e.impact < 0).sort((a, b) => a.impact - b.impact).slice(0, 6),
+      };
+    }
+  }
+
   const meanScores: Record<string, number> = {};
   for (const [k, v] of meanAcc) meanScores[k] = Math.round((v / runs) * 100) / 100;
-  return { runs, ms: Date.now() - t0, teams: odds, pairings, meanScores };
+  return { runs, ms: Date.now() - t0, teams: odds, pairings, rooting, meanScores, scenario: scenarioRuns ? { ids, period: plan.currentPeriod, runs: scenarioRuns } : null };
 }
