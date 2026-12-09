@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks';
 import { GameStatus, Headshot, LineChart, Section, SplitBar, StatusPill, TeamLogo } from '../components';
 import { pct, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
-import type { PlayerLine, SwingEvent, TeamBox } from '../../../server/src/types';
+import type { NflGame, PlayerLine, SwingEvent, TeamBox } from '../../../server/src/types';
 import { RootingPanel } from './Rooting';
+import { nflGameFor } from './Nfl';
 
 export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint[]; id: string }) {
   const teams = teamMap(s);
@@ -96,9 +97,9 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
                 const pb = boxB.starters[i];
                 return (
                   <div class="lu-row" key={i}>
-                    <PlayerCell p={pa} />
+                    <PlayerCell p={pa} nfl={nflGameFor(s, pa, sp!)} />
                     <div class="lu-slot">{pa.slot}</div>
-                    {pb ? <PlayerCell p={pb} right /> : <div />}
+                    {pb ? <PlayerCell p={pb} nfl={nflGameFor(s, pb, sp!)} right /> : <div />}
                   </div>
                 );
               })}
@@ -139,14 +140,14 @@ function TeamSide({ team, pts: score, proj, won, status, right }: { team: any; p
   );
 }
 
-function PlayerCell({ p, right }: { p: PlayerLine; right?: boolean }) {
+function PlayerCell({ p, nfl, right }: { p: PlayerLine; nfl: NflGame | null; right?: boolean }) {
   const delta = p.game.state === 'final' ? p.points - p.projected : null;
   return (
     <div class={`pc ${right ? 'r' : ''} ${p.game.state === 'live' ? 'is-live' : ''}`}>
       <Headshot p={p} size={46} />
       <div class="pc-info">
         <div class="pc-name"><span>{p.name}</span>{p.injuryStatus && <span class="inj" title={p.injuryStatus.replace('_', ' ')}>{p.injuryStatus.slice(0, 1)}</span>}</div>
-        <div class="pc-meta">{p.pos} · {p.proTeam} {p.opponent ?? ''}</div>
+        <div class="pc-meta">{p.pos} · {nfl ? <a href={`#/nfl/${nfl.id}`} title="Who this NFL game matters to">{p.proTeam} {p.opponent ?? ''}</a> : <>{p.proTeam} {p.opponent ?? ''}</>}</div>
         <GameStatus p={p} />
       </div>
       <div class="pc-pts">

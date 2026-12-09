@@ -110,6 +110,39 @@ export interface Rooting {
   rootAgainst: RootingEntry[];
 }
 
+/** How one player's result this week (beating vs missing his projection) moves a fantasy team's chances. */
+export interface PlayerEffect {
+  teamId: number;
+  /** Change in the team's chance of winning this week's matchup; null if it has no game this week. */
+  win: number | null;
+  /** Change in its title odds ('title'), or in its chance of escaping the Toilet Bowl ('toilet'). */
+  odds: number;
+  kind: 'title' | 'toilet';
+}
+
+export interface PlayerImpact {
+  playerId: number;
+  name: string;
+  pos: string;
+  nfl: string; // NFL team abbrev
+  fantasyTeamId: number;
+  /** Share of simulated runs he's in the lineup. */
+  share: number;
+  effects: PlayerEffect[];
+}
+
+/** An NFL game in the scoring period in progress. */
+export interface NflGame {
+  id: number;
+  kickoff: number;
+  home: string; // abbrevs
+  away: string;
+  state: GameState;
+  detail: string;
+  homeScore: number | null;
+  awayScore: number | null;
+}
+
 export interface SimResult {
   runs: number;
   ms: number;
@@ -117,6 +150,8 @@ export interface SimResult {
   pairings: PairingOdds[];
   /** Rooting guide for the week in progress, by fantasy team id. */
   rooting?: Record<number, Rooting>;
+  /** Every player in a lineup this week and the teams his result moves (for the NFL game pages). */
+  players?: PlayerImpact[];
 }
 
 export interface SwingEvent {
@@ -150,6 +185,8 @@ export interface LeagueState {
   regularSeason: { week: number; homeId: number; awayId: number; homePoints: number; awayPoints: number }[];
   /** When NFL games are on during the playoffs (merged kickoff-to-final windows, ms), for the charts' time axis. */
   gameWindows?: [number, number][];
+  /** NFL games in the scoring period in progress. */
+  nflGames?: NflGame[];
   sim: SimResult;
   notes: string[];
 }

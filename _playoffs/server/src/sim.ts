@@ -1,6 +1,6 @@
 // Monte Carlo simulation of the rest of the playoffs, consolation ladder and Toilet Bowl,
 // built on the player-level engine (correlated, skewed player scores; availability; lineup choices).
-import type { PairingOdds, Rooting, RootingEntry, SimResult, Team, TeamOdds } from './types.js';
+import type { PairingOdds, PlayerImpact, Rooting, RootingEntry, SimResult, Team, TeamOdds } from './types.js';
 import { compileWeek, isFillIn, makeRng, sampleWeek, type WeekPlan } from './engine.js';
 
 export interface SimPlan {
@@ -89,6 +89,9 @@ export function simulate(plan: SimPlan): SimOutput {
   const boomN = new Float64Array(np), bustN = new Float64Array(np);
   const titleBoom = new Float64Array(np * n), titleBust = new Float64Array(np * n);
   const tbBoom = new Float64Array(np * n), tbBust = new Float64Array(np * n);
+  // Wins in this week's matchups, split the same way (for the NFL game pages).
+  const winBoom = new Float64Array(np * n), winBust = new Float64Array(np * n);
+  const wonNow = new Uint8Array(n), playsNow = new Uint8Array(n);
   const scenarioOk = n <= 12;
   const scenarioRuns = scenarioOk ? new Uint32Array(runs) : null;
   // The two Toilet Bowl teams per run (low nibble, high nibble), so the what-if page can settle tiebreakers.
@@ -171,11 +174,19 @@ export function simulate(plan: SimPlan): SimOutput {
 
     if (cur && chosen) {
       const ti = idx.get(tbLoser)!;
+      wonNow.fill(0);
+      for (const g of games) if (g.p === plan.currentPeriod) {
+        wonNow[idx.get(g.aWon ? g.a : g.b)!] = 1;
+        playsNow[idx.get(g.a)!] = playsNow[idx.get(g.b)!] = 1;
+      }
       for (let i = 0; i < np; i++) {
         const v = chosen[i];
         if (v !== v) continue;
-        if (v > cur.base[i] + cur.rest[i]) { boomN[i]++; titleBoom[i * n + ci]++; tbBoom[i * n + ti]++; }
+        const boom = v > cur.base[i] + cur.rest[i];
+        if (boom) { boomN[i]++; titleBoom[i * n + ci]++; tbBoom[i * n + ti]++; }
         else { bustN[i]++; titleBust[i * n + ci]++; tbBust[i * n + ti]++; }
+        const W = boom ? winBoom : winBust;
+        for (let t = 0; t < n; t++) if (wonNow[t]) W[i * n + t]++;
       }
     }
     if (scenarioRuns) {
@@ -272,6 +283,7 @@ export function simulate(plan: SimPlan): SimOutput {
   });
 
   let rooting: Record<number, Rooting> | undefined;
+  let players: PlayerImpact[] | undefined;
   if (cur && curPlan) {
     rooting = {};
     for (let t = 0; t < n; t++) {
@@ -297,9 +309,38 @@ export function simulate(plan: SimPlan): SimOutput {
         rootAgainst: entries.filter((e) => e.impact < 0).sort((a, b) => a.impact - b.impact).slice(0, 6),
       };
     }
+
+    // For the NFL game pages: every player in a lineup this week, and how his result moves each team's chance
+    // of winning this week's matchup and its season odds (title, or escaping the Toilet Bowl). Same measure as
+    // the rooting guide: beating vs missing his projection, weighted by how often he's in the lineup.
+    players = [];
+    const r3 = (x: number) => Math.round(x * 1000) / 1000;
+    for (let i = 0; i < np; i++) {
+      const p = curPlan.players[i];
+      if (isFillIn(p.id)) continue;
+      const share = (boomN[i] + bustN[i]) / runs;
+      if (share < 0.05) continue;
+      const effects: PlayerImpact['effects'] = [];
+      for (let t = 0; t < n; t++) {
+        const playoff = bySeed.indexOf(ids[t]) < 6;
+        let win: number | null = null, odds = 0;
+        if (boomN[i] >= runs * 0.02 && bustN[i] >= runs * 0.02) {
+          if (playsNow[t]) win = (winBoom[i * n + t] / boomN[i] - winBust[i * n + t] / bustN[i]) * share;
+          odds = playoff
+            ? (titleBoom[i * n + t] / boomN[i] - titleBust[i * n + t] / bustN[i]) * share
+            : -(tbBoom[i * n + t] / boomN[i] - tbBust[i * n + t] / bustN[i]) * share;
+          // A settled race (already eliminated, or safe) has no odds to move.
+          if ((playoff && champ[t] === 0) || (!playoff && toilet[t] === 0)) odds = 0;
+        }
+        // Below 1 point the difference is mostly simulation noise (60,000 runs).
+        if (Math.abs(win ?? 0) < 0.01 && Math.abs(odds) < 0.01) continue;
+        effects.push({ teamId: ids[t], win: win == null ? null : r3(win), odds: r3(odds), kind: playoff ? 'title' : 'toilet' });
+      }
+      players.push({ playerId: p.id, name: p.name ?? '', pos: p.pos, nfl: p.nfl ?? '', fantasyTeamId: p.team ?? 0, share: r3(share), effects });
+    }
   }
 
   const meanScores: Record<string, number> = {};
   for (const [k, v] of meanAcc) meanScores[k] = Math.round((v / runs) * 100) / 100;
-  return { runs, ms: Date.now() - t0, teams: odds, pairings, rooting, meanScores, scenario: scenarioRuns ? { ids, period: plan.currentPeriod, runs: scenarioRuns, toilet: scenarioToilet! } : null };
+  return { runs, ms: Date.now() - t0, teams: odds, pairings, rooting, players, meanScores, scenario: scenarioRuns ? { ids, period: plan.currentPeriod, runs: scenarioRuns, toilet: scenarioToilet! } : null };
 }

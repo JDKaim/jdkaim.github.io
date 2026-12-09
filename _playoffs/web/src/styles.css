@@ -50,7 +50,8 @@ h2 { font-size: 22px; font-weight: 750; }
 }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 16px; white-space: nowrap; }
 .brand b { color: var(--gold); }
-.nav-links { display: flex; gap: 4px; min-width: 0; }
+.nav-links { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.nav-links::-webkit-scrollbar { display: none; }
 .nav-links a { padding: 8px 12px; border-radius: 10px; color: var(--text-2); font-weight: 600; font-size: 14px; white-space: nowrap; transition: color 0.15s, background 0.15s; }
 .nav-links a.active, .nav-links a:hover { color: var(--text); background: var(--card-2); }
 .nav-status { margin-left: auto; display: flex; gap: 10px; align-items: center; min-width: 0; white-space: nowrap; }
@@ -418,7 +419,7 @@ a.bk-game:hover { border-color: #3a4a63; }
 td .up { color: var(--good); font-weight: 700; }
 td .down { color: var(--bad); font-weight: 700; }
 @media (max-width: 900px) { .nav-status { display: none; } }
-@media (max-width: 440px) { .nav-links a { padding: 8px 7px; font-size: 13px; } }
+@media (max-width: 440px) { .nav-links { gap: 2px; } .nav-links a { padding: 8px 6px; font-size: 13px; } }
 
 /* What-if bracket */
 .wi-bracket { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; }
@@ -492,3 +493,41 @@ td .down { color: var(--bad); font-weight: 700; }
 .chart .game-band { fill: rgba(242, 184, 75, 0.06); }
 .chart .band-label { fill: #b99a5c; font-size: 10.5px; font-weight: 700; }
 .chart-note { margin: 6px 0 0; font-size: 12px; }
+
+/* NFL game pages */
+.nfl-card { display: flex; flex-direction: column; gap: 10px; color: inherit; transition: border-color 0.15s; }
+.nfl-card:hover { border-color: var(--accent); }
+.nfl-card-top { display: flex; justify-content: flex-end; min-height: 20px; }
+.nfl-card-foot { line-height: 1.4; }
+.nfl-score-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.nfl-side { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.nfl-side.right { flex-direction: row-reverse; }
+.nfl-side img { flex: none; }
+.nfl-score { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.nfl-hero .nfl-score-row { margin-top: 14px; font-size: 18px; }
+.nfl-hero .nfl-side img { width: 48px; height: 48px; }
+.nfl-hero .nfl-score { font-size: 32px; }
+.nfl-matchup { display: flex; flex-direction: column; gap: 10px; color: inherit; }
+.nfl-matchup:hover { border-color: var(--accent); }
+.nfl-matchup-side { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.nfl-matchup-info { min-width: 0; }
+.nfl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.nfl-chip { background: var(--card-2); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 600; }
+.nfl-player { display: flex; flex-direction: column; gap: 4px; }
+.nfl-player-head { display: flex; gap: 10px; align-items: center; min-width: 0; margin-bottom: 6px; }
+.nfl-player-info { flex: 1; min-width: 0; }
+.nfl-player-info .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nfl-player-pts { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.nfl-player-pts b { font-size: 18px; }
+.effect-row { display: flex; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid #1c2430; color: inherit; min-width: 0; }
+.effect-team { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.effect-val { flex: none; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; max-width: 60%; }
+.effect-val.up, .nfl-root-table td.up { color: var(--good); }
+.effect-val.down, .nfl-root-table td.down { color: var(--bad); }
+.nfl-team-cell { display: flex; gap: 8px; align-items: center; color: inherit; font-weight: 600; white-space: nowrap; }
+.nfl-root-table td { vertical-align: top; font-size: 13.5px; }
+@media (max-width: 640px) {
+  .effect-row { flex-wrap: wrap; }
+  .effect-val { max-width: none; width: 100%; text-align: left; padding-left: 30px; }
+  .nfl-team-cell span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+}

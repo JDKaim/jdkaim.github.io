@@ -15,6 +15,7 @@ A static site at **https://www.jdkaim.com/playoffs/**, part of the jdkaim.github
   - availability by injury status, with managers subbing their best backup; this week's lineups stand, later weeks use the best projected lineup,
   - live games keep scored points and only randomize the unplayed share by game clock.
 - **Backtest** (`server/src/backtest.ts`): replays Weeks 1–13 with pregame info only; writes `data/backtest.json`.
+- **NFL game pages** (`web/src/pages/Nfl.tsx`, `#/nfl`): for each NFL game this week, every player in a fantasy lineup and how his result moves each fantasy team's chance of winning this week and its title (or Toilet Bowl escape) odds. The simulation splits its runs by whether he beats or misses his projection (`sim.ts`, `players`); effects under 1 point are dropped as noise.
 - **Web** (`web/`): Preact + Vite, built with relative paths and hash routes so it works under `/playoffs/`. It checks for new data every minute.
 
 ### Storage

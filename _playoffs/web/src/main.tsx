@@ -7,6 +7,7 @@ import { Game } from './pages/Game';
 import { TeamPage } from './pages/TeamPage';
 import { WhatIf } from './pages/WhatIf';
 import { Recap } from './pages/Recap';
+import { NflGamePage, NflGames } from './pages/Nfl';
 import './styles.css';
 
 const MIN = 60_000;
@@ -29,6 +30,8 @@ function App() {
   else if (tab === 'toilet') body = <Toilet s={s} history={history} />;
   else if (tab === 'whatif') body = <WhatIf s={s} />;
   else if (tab === 'recap') body = <Recap s={s} week={route[1] ? Number(route[1]) : undefined} />;
+  else if (tab === 'nfl' && route[1]) body = <NflGamePage s={s} id={Number(route[1])} />;
+  else if (tab === 'nfl') body = <NflGames s={s} />;
   else if (tab === 'game' && route[1]) body = <Game s={s} history={history} id={route[1]} />;
   else if (tab === 'team' && route[1]) body = <TeamPage s={s} history={history} id={Number(route[1])} />;
   else body = <Home s={s} />;
@@ -41,6 +44,7 @@ function App() {
           <a href="#/" class={tab === '' ? 'active' : ''}>Home</a>
           <a href="#/odds" class={tab === 'odds' ? 'active' : ''}>Odds</a>
           <a href="#/toilet" class={tab === 'toilet' ? 'active' : ''}>Toilet Bowl</a>
+          <a href="#/nfl" class={tab === 'nfl' ? 'active' : ''}>NFL</a>
           <a href="#/recap" class={tab === 'recap' ? 'active' : ''}>Recap</a>
           <a href="#/whatif" class={tab === 'whatif' ? 'active' : ''}>What if</a>
         </div>

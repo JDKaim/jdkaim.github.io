@@ -12,7 +12,8 @@ const SLOT_ORDER = ['QB', 'RB', 'WR', 'TE', 'FLEX', 'D/ST', 'K'];
 
 export interface ProGame { id: number; date: number; home: number; away: number }
 export interface ProTeam { id: number; abbrev: string; bye: number; games: Record<number, ProGame[]> }
-export interface LiveGame { state: GameState; detail: string; fracRemaining: number }
+/** `scores`: points so far by pro team id. */
+export interface LiveGame { state: GameState; detail: string; fracRemaining: number; scores: Map<number, number> }
 
 export function parsePro(raw: any): Map<number, ProTeam> {
   const out = new Map<number, ProTeam>();
@@ -43,7 +44,9 @@ export function parseScoreboard(raw: any): Map<number, LiveGame> {
       s = 'final';
       frac = 0;
     }
-    out.set(Number(ev.id), { state: s, detail: st?.type?.shortDetail ?? '', fracRemaining: frac });
+    const scores = new Map<number, number>();
+    for (const t of c?.competitors ?? []) if (t.score != null && t.score !== '') scores.set(Number(t.team?.id ?? t.id), Number(t.score));
+    out.set(Number(ev.id), { state: s, detail: st?.type?.shortDetail ?? '', fracRemaining: frac, scores });
   }
   return out;
 }

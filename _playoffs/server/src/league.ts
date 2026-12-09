@@ -6,7 +6,7 @@ import { parsePro, parseScoreboard, parseLines, parseTeams, teamBox, type Ctx, t
 import { buildWeekPlan } from './plan.js';
 import { computeSeason, type SeasonInfo } from './season.js';
 import { runSimulation } from './worker.js';
-import type { Bracket, LeagueState, Matchup, TeamBox } from './types.js';
+import type { Bracket, LeagueState, Matchup, NflGame, TeamBox } from './types.js';
 
 export interface Store {
   dataDir: string;
@@ -271,6 +271,25 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
   }
 
   const liveNow = [...boxes.values()].some((b) => b.scoringPeriod === csp && b.playersLive > 0);
+
+  // This week's NFL games, for the NFL game pages.
+  const nflGames: NflGame[] = [];
+  if (csp <= finalSp) {
+    const seen = new Set<number>();
+    for (const t of pro.values()) for (const g of t.games[csp] ?? []) {
+      if (seen.has(g.id)) continue;
+      seen.add(g.id);
+      const lg = live.get(g.id);
+      // Without the scoreboard: live from kickoff, final ~3h20m later (as for player lines).
+      const st = g.date > Date.now() ? 'pre' : Date.now() - g.date >= 200 * 60_000 ? 'final' : 'live';
+      nflGames.push({
+        id: g.id, kickoff: g.date, home: pro.get(g.home)?.abbrev ?? '?', away: pro.get(g.away)?.abbrev ?? '?',
+        state: lg?.state ?? st, detail: lg?.detail ?? '',
+        homeScore: lg?.scores.get(g.home) ?? null, awayScore: lg?.scores.get(g.away) ?? null,
+      });
+    }
+    nflGames.sort((a, b) => a.kickoff - b.kickoff || a.id - b.id);
+  }
   return {
     leagueName: league.settings.name,
     season: cfg.season,
@@ -282,6 +301,7 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     matchups,
     regularSeason,
     gameWindows: gameWindows(pro, FIRST_PLAYOFF_PERIOD, finalSp),
+    nflGames,
     sim,
     notes,
   };
