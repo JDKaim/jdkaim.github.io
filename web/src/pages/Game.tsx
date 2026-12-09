@@ -20,8 +20,10 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
   const boxB = boxesB.find((x) => x.scoringPeriod === sp);
 
   const wp = history.filter((h) => h.games[m.id] != null).map((h) => ({ t: h.t, v: h.games[m.id] }));
-  const swings = history.flatMap((h) => h.events ?? []).filter((e) => e.matchupId === m.id);
-  const swingText = (e: SwingEvent) => `${e.name} ${e.points >= 0 ? '+' : ''}${pts(e.points)} pts → ${teams.get(e.teamId)?.name} ${Math.round(Math.abs(e.delta) * 100)}% swing`;
+  // The biggest swings (at most 8), numbered in time order.
+  const swings = history.flatMap((h) => h.events ?? []).filter((e) => e.matchupId === m.id)
+    .sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta)).slice(0, 8).sort((x, y) => x.t - y.t);
+  const swingText = (e: SwingEvent) => `${e.name} ${e.points >= 0 ? '+' : '\u2212'}${pts(Math.abs(e.points))} pts → ${teams.get(e.teamId)?.name} ${Math.round(Math.abs(e.delta) * 100)}% swing`;
 
   return (
     <>
@@ -57,7 +59,7 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
                     <span class="swing-n">{i + 1}</span>
                     <span class="swing-text">
                       <span class="muted">{new Date(e.t).toLocaleTimeString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>{' '}
-                      <b>{e.name}</b> {e.points >= 0 ? '+' : ''}{pts(e.points)} pts → {teams.get(e.teamId)?.name} <span class={gain >= 0 ? 'up' : 'down'}>{gain >= 0 ? '+' : '−'}{Math.round(Math.abs(gain) * 100)}%</span>
+                      <b>{e.name}</b> {e.points >= 0 ? '+' : '−'}{pts(Math.abs(e.points))} pts → {teams.get(e.teamId)?.name} <span class={gain >= 0 ? 'up' : 'down'}>{gain >= 0 ? '+' : '−'}{Math.round(Math.abs(gain) * 100)}%</span>
                     </span>
                   </div>
                 );
@@ -82,7 +84,7 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
 
       {boxA && boxB ? (
         <>
-          <Section title="Lineups" sub={m.status === 'upcoming' ? "Player projections are ESPN's. Until kickoff, the team projection up top assumes each manager starts their best available lineup." : "Player projections are ESPN's pregame numbers. Team projections add the unplayed share of each projection to points already scored."}>
+          <Section title="Lineups" sub={m.status === 'upcoming' ? "Player projections are ESPN's. Until kickoff, the team projection up top uses each manager's lineup as set, with backups filling in for anyone who sits." : "Player projections are ESPN's pregame numbers. Team projections add the unplayed share of each projection to points already scored."}>
             <div class="lineup">
               <div class="lu-head">
                 <span><TeamLogo team={a} size={24} /><b>{a.name}</b></span>
@@ -149,7 +151,7 @@ function PlayerCell({ p, right }: { p: PlayerLine; right?: boolean }) {
       <div class="pc-pts">
         <div class="pc-score">{p.game.state === 'pre' ? '–' : pts(p.points)}</div>
         <div class="pc-meta">proj {pts(p.projected)}</div>
-        {delta != null && <div class={`delta ${delta >= 0 ? 'up' : 'down'}`}>{delta >= 0 ? '+' : ''}{pts(delta)}</div>}
+        {delta != null && <div class={`delta ${delta >= 0 ? 'up' : 'down'}`}>{delta >= 0 ? '+' : '−'}{pts(Math.abs(delta))}</div>}
       </div>
     </div>
   );
@@ -169,7 +171,7 @@ function BoxStats({ box, name }: { box: TeamBox; name: string }) {
         <div><span class="stat">{done ? pts(left) : '–'}</span><span class="muted small">left on bench</span></div>
       </div>
       {best && (best.game.state === 'live' || best.game.state === 'final') && (
-        <div class="muted small">Biggest beat: <b>{best.name}</b> ({best.points - best.projected >= 0 ? '+' : ''}{pts(best.points - best.projected)} vs projection)</div>
+        <div class="muted small">Biggest beat: <b>{best.name}</b> ({best.points - best.projected >= 0 ? '+' : '−'}{pts(Math.abs(best.points - best.projected))} vs projection)</div>
       )}
     </div>
   );
@@ -186,7 +188,7 @@ function Bench({ box, name }: { box: TeamBox; name: string }) {
               <div class="pc-name"><span>{p.name}</span>{p.slot === 'IR' && <span class="inj">IR</span>}</div>
               <div class="pc-meta">{p.pos} · {p.proTeam}</div>
             </div>
-            <div class="pc-score sm">{p.game.state === 'pre' ? <><span class="muted">proj</span> {pts(p.projected)}</> : pts(p.points)}</div>
+            <div class="pc-score sm">{p.game.state === 'bye' || p.game.state === 'none' ? <span class="muted">{p.game.state === 'bye' ? 'BYE' : '–'}</span> : p.game.state === 'pre' ? <><span class="muted">proj</span> {pts(p.projected)}</> : pts(p.points)}</div>
           </div>
         ))}
       </div>

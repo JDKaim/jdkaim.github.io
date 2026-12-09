@@ -46,7 +46,7 @@ export const pct = (p: number | null | undefined, digits?: number) => {
   if (p == null) return '–';
   const v = p * 100;
   if (v > 0 && v < 0.5) return '<1%';
-  if (v < 100 && v > 99.5) return '>99%';
+  if (v < 100 && v >= 99.5) return '>99%';
   const d = digits ?? (v < 10 && v > 0 ? 1 : 0);
   return `${v.toFixed(d)}%`;
 };

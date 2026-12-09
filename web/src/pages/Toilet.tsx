@@ -29,7 +29,7 @@ export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[]
     if (a) { a.pf += g.awayPoints; if (g.awayPoints > g.homePoints) a.w++; else if (g.awayPoints < g.homePoints) a.l++; }
   }
   for (const m of s.matchups) {
-    if (m.bracket !== 'consolation' || m.status !== 'final' || m.awayId == null) continue;
+    if (m.bracket !== 'consolation' || m.matchupPeriod > 15 || m.status !== 'final' || m.awayId == null) continue;
     const h = rec.get(m.homeId), a = rec.get(m.awayId);
     if (!h || !a) continue;
     h.pf += m.homePoints; a.pf += m.awayPoints;

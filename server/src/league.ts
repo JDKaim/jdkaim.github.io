@@ -230,7 +230,11 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
   if (tb) {
     const existing = matchups.find((m) => m.matchupPeriod === periods.final && [m.homeId, m.awayId].includes(tb.aId) && [m.homeId, m.awayId].includes(tb.bId));
     if (existing) { existing.bracket = 'toilet'; existing.label = 'Toilet Bowl'; }
-    else matchups.push(mkMatchup(periods.final, 'toilet', '', tb.aId, tb.bId, `tb-${tb.aId}-${tb.bId}`, tb.chance < 0.999, null));
+    else {
+      const est = mkMatchup(periods.final, 'toilet', '', tb.aId, tb.bId, `tb-${tb.aId}-${tb.bId}`, tb.chance < 0.999, null);
+      if (est.isEstimated) est.label = `Toilet Bowl · likeliest pair (${Math.round(tb.chance * 100)}%)`;
+      matchups.push(est);
+    }
   }
   if (!(posted[periods.sf] ?? []).some((m) => m.bracket.startsWith('LOSERS')) && cmp <= periods.sf) {
     notes.push('Week 15 consolation pairings follow the fixed ladder (winners move up, losers move down) until ESPN posts them.');

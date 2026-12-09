@@ -39,7 +39,7 @@ async function getLogo(id: number) {
   const headers: Record<string, string> = {};
   if (cfg.espnS2 && cfg.swid && new URL(src).hostname.endsWith('espn.com')) headers.cookie = `espn_s2=${cfg.espnS2}; SWID=${cfg.swid}`;
   const res = await fetch(src, { headers, signal: AbortSignal.timeout(15_000) });
-  const type = res.headers.get('content-type') ?? '';
+  const type = (res.headers.get('content-type') ?? '').replace('image/jpg', 'image/jpeg');
   if (!res.ok || !type.startsWith('image/')) return null;
   const entry = { at: Date.now(), type, body: Buffer.from(await res.arrayBuffer()) };
   logoCache.set(id, entry);

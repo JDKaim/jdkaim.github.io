@@ -60,4 +60,4 @@ Then validate, and add a free **App Service Managed Certificate** with an SNI SS
 
 - 6-team bracket, seeds 1–2 on byes, 3v6 and 4v5 in Week 14, no reseeding, two-week final (Weeks 16–17). Ties go to the higher seed.
 - 5th place game (QF losers, Week 15) and 3rd place game (SF losers, Weeks 16–17).
-- Seeds 7–12 play a consolation ladder in Weeks 14–15. The two worst records afterward (regular season + ladder, lower points for breaks ties) meet in a two-week aggregate Toilet Bowl. Until ESPN posts Week 15 ladder pairings they're estimated as worst-vs-next-worst.
+- Seeds 7–12 play a consolation ladder in Weeks 14–15. The two worst records afterward (regular season + ladder, lower points for breaks ties) meet in a two-week aggregate Toilet Bowl. The ladder is fixed (winners move up, losers move down): Week 15 is W(7v8) v W(9v10), L(7v8) v W(11v12), L(9v10) v L(11v12) until ESPN posts the pairings. Record and points for count Weeks 1–15.

@@ -27,6 +27,9 @@ function useScenario(updatedAt: number) {
 type Side = { team: number } | { from: string; take: 'W' | 'L' };
 type Game = { key: string; label: string; period: number; a: Side; b: Side; final?: boolean; result?: number };
 type SidePick = 'a' | 'b';
+/** A pick is a slot, plus the team that was in it when picked (if known), so changing an earlier pick can't silently move it to someone else. */
+type Pick = { side: SidePick; team?: number };
+type Picks = Record<string, Pick | undefined>;
 
 const QF = 14, SF = 15, FINAL = 16;
 
@@ -86,22 +89,34 @@ export function WhatIf({ s }: { s: LeagueState }) {
   const teams = teamMap(s);
   const sc = useScenario(s.updatedAt);
   const cur = s.currentMatchupPeriod;
-  const [picks, setPicks] = useState<Record<string, SidePick | undefined>>({});
+  const [picks, setPicksRaw] = useState<Picks>({});
   const [tbPick, setTbPick] = useState<number | undefined>();
   const [tbIn, setTbIn] = useState<number[]>([]);
   const { bracket, lad, byKey, ladderTeams } = useMemo(() => buildGames(s), [s]);
 
   const pickable = (g: Game) => g.result == null && (g.final ? cur <= FINAL : g.period === cur || g.period === cur + 1);
 
-  /** Team in a slot given the picks so far, if it's settled. */
-  const known = (side: Side): number | undefined => {
+  /** Team in a slot given a set of picks, if it's settled. */
+  const knownWith = (pk: Picks, side: Side): number | undefined => {
     if ('team' in side) return side.team;
     const g = byKey.get(side.from)!;
-    const a = known(g.a), b = known(g.b);
+    const a = knownWith(pk, g.a), b = knownWith(pk, g.b);
     let w = g.result;
-    if (w == null) { const p = picks[g.key]; w = p ? known(g[p]) : undefined; }
+    if (w == null) { const p = pk[g.key]; w = p ? knownWith(pk, g[p.side]) : undefined; }
     if (w == null) return undefined;
     return side.take === 'W' ? w : w === a ? b : a;
+  };
+  const known = (side: Side) => knownWith(picks, side);
+  // Games are listed in round order, so one pass drops every later pick whose team is no longer in that slot.
+  const setPicks = (next: Picks) => {
+    const out: Picks = {};
+    for (const g of [...bracket, ...lad]) {
+      const p = next[g.key];
+      if (!p) continue;
+      if (p.team != null && knownWith(out, g[p.side]) !== p.team) continue;
+      out[g.key] = p;
+    }
+    setPicksRaw(out);
   };
 
   const result = useMemo(() => {
@@ -148,7 +163,7 @@ export function WhatIf({ s }: { s: LeagueState }) {
         return v;
       };
       let ok = true;
-      for (const g of active) if (winner(g) !== team(g[picks[g.key]!])) { ok = false; break; }
+      for (const g of active) if (winner(g) !== team(g[picks[g.key]!.side])) { ok = false; break; }
       if (!ok) continue;
       n++; champ[ci]++; tb[ti]++;
       if (sc.toilet) { const t = sc.toilet[r]; inTb[t & 15]++; inTb[t >> 4]++; }
@@ -161,10 +176,11 @@ export function WhatIf({ s }: { s: LeagueState }) {
   const tbBase = result ? new Map(result.rows.map((r) => [r.id, r.tbBase])) : new Map<number, number>();
   const nPicks = Object.entries(picks).filter(([k, v]) => v && pickable(byKey.get(k)!)).length + (tbPick != null ? 1 : 0) + tbIn.length;
 
-  const Delta = ({ now, base }: { now: number; base: number }) => {
+  /** Change in percentage points; `bad` colors a rise red (for Toilet Bowl loss odds). */
+  const Delta = ({ now, base, bad }: { now: number; base: number; bad?: boolean }) => {
     const d = now - base;
     if (Math.abs(d) < 0.0005) return <span class="muted">–</span>;
-    return <span class={d > 0 ? 'up' : 'down'}>{d > 0 ? '+' : '−'}{(Math.abs(d) * 100).toFixed(1)}</span>;
+    return <span class={(d > 0) !== !!bad ? 'up' : 'down'}>{d > 0 ? '+' : '−'}{(Math.abs(d) * 100).toFixed(1)}</span>;
   };
 
   const names = (ids: number[]) => ids.map((id) => teams.get(id)?.name ?? '?');
@@ -187,7 +203,7 @@ export function WhatIf({ s }: { s: LeagueState }) {
 
   const GameCard = ({ g, head }: { g: Game; head?: boolean }) => {
     const can = pickable(g);
-    const pick = picks[g.key];
+    const pick = picks[g.key]?.side;
     const winSide: SidePick | undefined = g.result != null ? (known(g.a) === g.result ? 'a' : 'b') : pick;
     const SideBtn = ({ k }: { k: SidePick }) => {
       const side = g[k];
@@ -195,7 +211,7 @@ export function WhatIf({ s }: { s: LeagueState }) {
       const team = t != null ? teams.get(t) : undefined;
       const state = winSide === k ? 'on' : winSide ? 'off' : '';
       return (
-        <button class={`wi-team ${state}`} disabled={!can} onClick={() => setPicks({ ...picks, [g.key]: pick === k ? undefined : k })}>
+        <button class={`wi-team ${state}`} disabled={!can} onClick={() => setPicks({ ...picks, [g.key]: pick === k ? undefined : { side: k, team: t } })}>
           {team ? (
             <>
               <TeamLogo team={team} size={26} />
@@ -223,20 +239,23 @@ export function WhatIf({ s }: { s: LeagueState }) {
 
   // Ladder records in this scenario: regular season plus any ladder games your picks settle.
   const rowById = new Map((result?.rows ?? []).map((r) => [r.id, r]));
+  // Weeks 1-13 from the schedule (as the simulation counts them), so ESPN's record can't double count ladder games.
+  const regular = new Map(ladderTeams.map((id) => [id, { w: 0, l: 0, pf: 0 }]));
+  for (const g of s.regularSeason) {
+    const h = regular.get(g.homeId), a = regular.get(g.awayId);
+    if (h) { h.pf += g.homePoints; if (g.homePoints > g.awayPoints) h.w++; else if (g.homePoints < g.awayPoints) h.l++; else { h.w += 0.5; h.l += 0.5; } }
+    if (a) { a.pf += g.awayPoints; if (g.awayPoints > g.homePoints) a.w++; else if (g.awayPoints < g.homePoints) a.l++; else { a.w += 0.5; a.l += 0.5; } }
+  }
   const race = ladderTeams.map((id) => {
-    const t = teams.get(id)!;
-    let w = t.wins, l = t.losses, open = 0;
-    for (const g of lad) {
-      const a = known(g.a), b = known(g.b);
-      if (a !== id && b !== id) {
-        const cands = [...(a == null ? feeders(g.a) : []), ...(b == null ? feeders(g.b) : [])];
-        if (cands.includes(id)) open++;
-        continue;
-      }
-      const win = known({ from: g.key, take: 'W' });
+    const reg = regular.get(id)!;
+    let w = reg.w, l = reg.l, open = 0;
+    // Every ladder team plays exactly one game in each of Weeks 14 and 15.
+    for (const period of [QF, SF]) {
+      const g = lad.find((x) => x.period === period && (known(x.a) === id || known(x.b) === id));
+      const win = g ? known({ from: g.key, take: 'W' }) : undefined;
       if (win == null) open++; else if (win === id) w++; else l++;
     }
-    return { id, w, l, open, pf: t.pointsFor, tied: false };
+    return { id, w, l, open, pf: reg.pf, tied: false };
   }).sort((x, y) => y.w - x.w || y.pf - x.pf);
   const cut = race.length - 2;
   let tieNote = '';
@@ -245,10 +264,16 @@ export function WhatIf({ s }: { s: LeagueState }) {
     const tiedTeams = race.filter((r) => r.w === edge);
     if (tiedTeams.length > 1 && race[cut - 1].w === edge) {
       tiedTeams.forEach((r) => (r.tied = true));
-      tieNote = `${tiedTeams.map((r) => teams.get(r.id)?.name).join(', ')} would be tied at ${edge}–${race[cut].l}. Points for from Weeks 14–15 decide it, so pick who you think falls short.`;
+      tieNote = `${tiedTeams.map((r) => teams.get(r.id)?.name).join(', ')} would be tied at ${edge}–${race[cut].l}. Total points for over Weeks 1–15 breaks the tie, and Weeks 14–15 scoring can still flip it, so pick who you think falls short.`;
     }
   }
   const finalGame = bracket[4];
+  // Toilet Bowl pair: your two race picks, else the bottom two (or the tied group) once the ladder picks settle it, else everyone still alive.
+  const decided = race.length > 2 && race.every((r) => !r.open);
+  const settledPair = !decided ? null : tieNote ? race.filter((r) => r.w <= race[cut].w).map((r) => r.id) : race.slice(-2).map((r) => r.id);
+  let tbShown = tbIn.length === 2 ? tbIn : settledPair ?? ladderTeams.filter((id) => (tbBase.get(id) ?? 1) > 0);
+  // Keep a loser pick visible (and clearable) even if later picks rule it out.
+  if (tbPick != null && !tbShown.includes(tbPick)) tbShown = [...tbShown, tbPick];
 
   return (
     <>
@@ -305,7 +330,7 @@ export function WhatIf({ s }: { s: LeagueState }) {
             <div class="wi-col-body">
             <div class="card wi-race">
               <div class="wi-game-head"><span class="eyebrow">Worst-record race</span><span class="muted">Wks 1–15</span></div>
-              <p class="wi-note">Ties on record go to points for. Tap the two teams you think end up in the Toilet Bowl.</p>
+              <p class="wi-note">Ties on record go to points for. The right column is each team's chance to land in the Toilet Bowl. Tap the two you think end up there.</p>
               {race.map((r, i) => {
                 const t = teams.get(r.id)!;
                 const on = tbIn.includes(r.id);
@@ -316,8 +341,8 @@ export function WhatIf({ s }: { s: LeagueState }) {
                       <TeamLogo team={t} size={22} />
                       <span class="wi-name">{t.name}</span>
                       <span class="wi-rec">{r.w}–{r.l}{r.open ? <span class="muted">{` +${r.open}`}</span> : null}</span>
-                      <span class="wi-pf muted">{Math.round(t.pointsFor).toLocaleString()} PF</span>
-                      <span class="wi-odds">{result ? pct(rowById.get(r.id)?.inTb ?? 0) : ''}</span>
+                      <span class="wi-pf muted">{Math.round(r.pf).toLocaleString()} PF</span>
+                      <span class="wi-odds" title="Chance to land in the Toilet Bowl, given your picks">{result ? (result.n ? pct(rowById.get(r.id)?.inTb ?? 0) : '–') : ''}</span>
                     </button>
                   </div>
                 );
@@ -326,7 +351,7 @@ export function WhatIf({ s }: { s: LeagueState }) {
             </div>
             <div class="card wi-game wi-toilet">
               <div class="wi-game-head"><span class="eyebrow">Who takes the punishment?</span></div>
-              {(tbIn.length === 2 ? tbIn : ladderTeams.filter((id) => (tbBase.get(id) ?? 1) > 0)).map((id) => {
+              {tbShown.map((id) => {
                 const t = teams.get(id)!;
                 return (
                   <button key={id} class={`wi-team ${tbPick === id ? 'on lose' : tbPick != null ? 'off' : ''}`} onClick={() => setTbPick(tbPick === id ? undefined : id)}>
@@ -370,7 +395,7 @@ export function WhatIf({ s }: { s: LeagueState }) {
                     <tr key={r.id}>
                       <td><span class="team-cell"><TeamLogo team={teams.get(r.id)} size={22} /><span>{teams.get(r.id)?.name}</span></span></td>
                       <td class="num"><b>{pct(r.tb)}</b></td>
-                      <td class="num"><Delta now={r.tb} base={r.tbBase} /></td>
+                      <td class="num"><Delta now={r.tb} base={r.tbBase} bad /></td>
                     </tr>
                   ))}
                 </tbody>

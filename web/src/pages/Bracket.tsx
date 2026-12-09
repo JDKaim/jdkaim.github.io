@@ -45,9 +45,9 @@ export function Bracket({ s }: { s: LeagueState }) {
     return (
       <div class="bk-game">
         <div class="bk-title">Semifinal{m && m.status === 'live' && <span class="pill live sm"><span class="dot" />Live</span>}</div>
-        <Slot t={top} prob={odds.get(top.id)?.makeFinal} won={m?.winnerId === top.id} />
+        <Slot t={top} prob={odds.get(top.id)?.makeFinal} won={m?.winnerId === top.id} lost={!!settled && m?.winnerId === settled.t.id} />
         {settled ? (
-          <Slot t={settled.t} prob={odds.get(settled.t.id)?.makeFinal} won={m?.winnerId === settled.t.id} />
+          <Slot t={settled.t} prob={odds.get(settled.t.id)?.makeFinal} won={m?.winnerId === settled.t.id} lost={m?.winnerId === top.id} />
         ) : (
           <div class="bk-opps">
             {opp.map((o) => (
@@ -55,12 +55,12 @@ export function Bracket({ s }: { s: LeagueState }) {
             ))}
           </div>
         )}
-        <div class="bk-foot muted small">value shown: chance to reach the final</div>
+        <div class="bk-foot muted small">{settled ? 'value shown: chance to reach the final' : 'top seed: chance to reach the final · others: chance to get here'}</div>
       </div>
     );
   };
 
-  const finalists = [...s.sim.teams].filter((o) => o.makeFinal > 0).sort((a, b) => b.title - a.title).slice(0, 4);
+  const finalists = [...s.sim.teams].filter((o) => o.makeFinal > 0).sort((a, b) => b.title - a.title);
 
   return (
     <div class="bracket">
