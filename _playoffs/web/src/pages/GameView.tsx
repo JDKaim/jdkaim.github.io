@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { dataUrl, pts } from '../lib';
 import { Section } from '../components';
-import type { GamePlay } from '../../../server/src/types';
+import type { DefenseGame, GamePlay } from '../../../server/src/types';
 
 const cache = new Map<string, Promise<Record<number, GamePlay[]>>>();
 function loadPlays(sp: number, v: number) {
@@ -13,15 +13,81 @@ function loadPlays(sp: number, v: number) {
   return cache.get(key)!;
 }
 
-/** The player's game so far: stat line, points over time, a field chart of his plays, and the play log. */
+const dcache = new Map<string, Promise<Record<number, DefenseGame>>>();
+function loadDefense(sp: number, v: number) {
+  const key = `${sp}:${v}`;
+  if (!dcache.has(key)) {
+    for (const k of dcache.keys()) if (k.startsWith(`${sp}:`)) dcache.delete(k);
+    dcache.set(key, fetch(dataUrl(`defense-${sp}.json`, v)).then((r) => (r.ok ? r.json() : {})).catch(() => { dcache.delete(key); return {}; }));
+  }
+  return dcache.get(key)!;
+}
+
+const LOG_DOT: Record<string, string> = { fg: 'catch', xp: 'catch', fr: 'run', ff: 'run', block: 'run', safety: 'run', sack: 'sack' };
+
+function PlayLog({ plays }: { plays: GamePlay[] }) {
+  return (
+    <Section title="Play by play">
+      <div class="card gv-log">
+        {[...plays].reverse().map((p, k) => (
+          <div class="gv-row" key={k}>
+            <span class="muted small gv-when">Q{p.q} {p.clk}</span>
+            <span class={`gv-dot k-${p.td && p.kind !== 'int' ? 'td' : p.good === false ? 'int' : p.role === 'defense' || p.role === 'kicker' ? LOG_DOT[p.kind] ?? 'run' : p.kind}`} />
+            <span class="gv-text">{p.text}</span>
+            <b class={p.pts > 0 ? 'up' : p.pts < 0 ? 'down' : 'muted'}>{p.pts > 0 ? '+' : p.pts < 0 ? '−' : ''}{Math.abs(p.pts) < 1 && p.pts !== 0 ? Math.abs(p.pts).toFixed(2) : pts(Math.abs(p.pts))}</b>
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+/** The player's game so far: stat line, points over time, a chart of what he did, and the play log. A kicker gets a
+ *  kick chart; a team defense gets points allowed through the game and the opponent's drives. */
 export function GameView({ id, sp, v, pos }: { id: number; sp: number; v: number; pos: string }) {
   const [plays, setPlays] = useState<GamePlay[] | null>(null);
+  const [def, setDef] = useState<DefenseGame | null>(null);
   useEffect(() => {
     let alive = true;
     loadPlays(sp, v).then((all) => { if (alive) setPlays(all[id] ?? []); });
+    if (pos === 'D/ST') loadDefense(sp, v).then((all) => { if (alive) setDef(all[id] ?? null); });
     return () => { alive = false; };
-  }, [id, sp, v]);
+  }, [id, sp, v, pos]);
+  if (pos === 'D/ST') {
+    if (!def) return null;
+    const list = plays ?? [];
+    return (
+      <>
+        <Section title="Their game so far" sub="Rebuilt from ESPN's play-by-play. Tackles for loss and a few other small bonuses aren't in the play text, so the total can be off by about a point.">
+          <div class="card"><DefenseStats plays={list} d={def} /></div>
+        </Section>
+        <Section title="Points allowed" sub={`Every score ${def.opp} put up, against the league's points-allowed tiers. The shaded band is where they stand now.`}>
+          <div class="card"><PointsAllowed d={def} /></div>
+        </Section>
+        <Section title={`${def.opp}'s drives`} sub={`Each ${def.opp} possession, from where it started to where it ended, attacking the end zone on the right. Marks show sacks and takeaways.`}>
+          <div class="card"><Drives d={def} plays={list} /></div>
+        </Section>
+        {list.length > 0 && <PlayLog plays={list} />}
+      </>
+    );
+  }
   if (!plays || !plays.length) return null;
+  if (pos === 'K') {
+    return (
+      <>
+        <Section title="His game so far" sub="Rebuilt from ESPN's play-by-play.">
+          <div class="card"><KickerStats plays={plays} /></div>
+        </Section>
+        <Section title="Fantasy points through the game">
+          <div class="card"><PointsChart plays={plays} /></div>
+        </Section>
+        <Section title="Every kick" sub="Field goals by distance, kicked toward the goal posts on the right. Misses show which way they went.">
+          <div class="card"><Kicks plays={plays} /></div>
+        </Section>
+        <PlayLog plays={plays} />
+      </>
+    );
+  }
   return (
     <>
       <Section title="His game so far" sub="Rebuilt from ESPN's play-by-play, so totals can differ from the official score by a point here and there (stat corrections, unusual plays).">
@@ -33,18 +99,7 @@ export function GameView({ id, sp, v, pos }: { id: number; sp: number; v: number
       <Section title="Where he did it" sub="Each play drawn from the line of scrimmage to where it ended, with his offense moving right. ESPN gives direction (left, middle, right) and depth (short, deep), not exact spots, so lanes are approximate.">
         <div class="card"><Field plays={plays} /></div>
       </Section>
-      <Section title="Play by play">
-        <div class="card gv-log">
-          {[...plays].reverse().map((p, k) => (
-            <div class="gv-row" key={k}>
-              <span class="muted small gv-when">Q{p.q} {p.clk}</span>
-              <span class={`gv-dot k-${p.td && p.kind !== 'int' ? 'td' : p.kind}`} />
-              <span class="gv-text">{p.text}</span>
-              <b class={p.pts > 0 ? 'up' : p.pts < 0 ? 'down' : 'muted'}>{p.pts > 0 ? '+' : p.pts < 0 ? '−' : ''}{Math.abs(p.pts) < 1 && p.pts !== 0 ? Math.abs(p.pts).toFixed(2) : pts(Math.abs(p.pts))}</b>
-            </div>
-          ))}
-        </div>
-      </Section>
+<PlayLog plays={plays} />
     </>
   );
 }
@@ -188,6 +243,204 @@ function Field({ plays }: { plays: GamePlay[] }) {
         <span><i class="los" />line of scrimmage</span>
       </div>
       <div class="muted small pl-dist-note gv-desc">{h ? <><b>Q{h.q} {h.clk}</b> · {h.text}</> : 'Tap or hover a play for its description.'}</div>
+    </div>
+  );
+}
+
+function Tiles({ tiles }: { tiles: [string, string][] }) {
+  return <div class="pl-tiles">{tiles.map(([v, l]) => <div key={l}><span class="stat">{v}</span><span class="muted small">{l}</span></div>)}</div>;
+}
+
+function KickerStats({ plays }: { plays: GamePlay[] }) {
+  const fg = plays.filter((p) => p.kind === 'fg'), xp = plays.filter((p) => p.kind === 'xp');
+  const made = fg.filter((p) => p.good);
+  return <Tiles tiles={[
+    [`${made.length}/${fg.length}`, 'field goals'], [made.length ? `${Math.max(...made.map((p) => p.yds))}` : '–', 'longest'],
+    [`${xp.filter((p) => p.good).length}/${xp.length}`, 'extra points'], [pts(plays.reduce((a, p) => a + p.pts, 0)), 'fantasy points'],
+  ]} />;
+}
+
+/** Field goals as kicks toward the posts: one row each, in game order; made in green, misses in red toward the side they missed. */
+function Kicks({ plays }: { plays: GamePlay[] }) {
+  const fg = plays.filter((p) => p.kind === 'fg');
+  const xp = plays.filter((p) => p.kind === 'xp');
+  const [hover, setHover] = useState<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(720);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(Math.max(300, Math.round(el.clientWidth))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const narrow = W < 520;
+  const ROW = 34, TOP = 30, H = TOP + Math.max(2, fg.length) * ROW + 10;
+  // Distance from the goal posts, 0 at the right edge (the back of the end zone) to 70 yards at the left.
+  const maxD = Math.max(60, ...fg.map((p) => p.yds + 5));
+  const post = W - (narrow ? 18 : 28);
+  const X = (d: number) => post - (d / maxD) * (post - 12);
+  const h = hover != null ? fg[hover] : null;
+  return (
+    <div class="gv-field-wrap" ref={box}>
+      {fg.length > 0 ? (
+        <svg viewBox={`0 0 ${W} ${H}`} class="gv-field" role="img" aria-label="Field goal chart" onMouseLeave={() => setHover(null)}>
+          <rect x={0} y={0} width={W} height={H} rx={10} fill="#123222" />
+          <rect x={X(10)} y={0} width={post - X(10)} height={H} fill="#0e281b" />
+          {Array.from({ length: Math.floor(maxD / 10) + 1 }, (_, k) => k * 10).filter((d) => d >= 10).map((d) => (
+            <g key={d}>
+              <line x1={X(d)} x2={X(d)} y1={0} y2={H} stroke="rgba(255,255,255,0.16)" />
+              {d > 10 && X(d) > 26 && (!narrow || d % 20 === 0) && <text x={X(d)} y={18} text-anchor="middle" class="gv-yard">{d} yd</text>}
+            </g>
+          ))}
+          <line x1={post} x2={post} y1={TOP - 8} y2={H - 6} stroke="#f2b84b" stroke-width={4} stroke-linecap="round" />
+          {fg.map((p, k) => {
+            const y = TOP + k * ROW + ROW / 2;
+            const miss = !p.good;
+            const endY = miss ? (p.side === 'L' ? y - 12 : p.side === 'R' ? y + 12 : y) : y;
+            const endX = miss && p.side === 'M' ? X(Math.min(p.yds, 14)) : miss ? post + 8 : post;
+            const c = miss ? '#eb6263' : '#0aac23';
+            return (
+              <g key={k} opacity={hover != null && hover !== k ? 0.25 : 1} onMouseEnter={() => setHover(k)} onClick={() => setHover(k)} style={{ cursor: 'pointer' }}>
+                <rect x={0} y={y - ROW / 2} width={W} height={ROW} fill="transparent" />
+                <path d={`M${X(p.yds)},${y} Q${(X(p.yds) + endX) / 2},${y - 14} ${endX},${endY}`} fill="none" stroke={c} stroke-width={3} stroke-dasharray={miss ? '5 4' : undefined} stroke-linecap="round" />
+                <circle cx={X(p.yds)} cy={y} r={4} fill="#e8edf3" />
+                {miss ? <text x={endX} y={endY + 5} text-anchor="middle" fill={c} font-size={15} font-weight={800}>×</text> : <circle cx={endX} cy={endY} r={5} fill={c} stroke="#123222" stroke-width={1.5} />}
+                <text x={X(p.yds) - 8} y={y + 4} text-anchor="end" class="gv-kick">{p.yds}</text>
+              </g>
+            );
+          })}
+        </svg>
+      ) : <p class="muted small">No field goal tries yet.</p>}
+      {xp.length > 0 && (
+        <div class="gv-xp small"><span class="muted">Extra points</span>{xp.map((p, k) => <span key={k} class={p.good ? 'up' : 'down'} title={`Q${p.q} ${p.clk}`}>{p.good ? '✓' : '✗'}</span>)}</div>
+      )}
+      <div class="gv-legend small"><span><i style={{ background: '#0aac23' }} />good</span><span><i style={{ background: '#eb6263' }} />missed</span><span><i class="los" />kicked from</span></div>
+      <div class="muted small pl-dist-note gv-desc">{h ? <><b>Q{h.q} {h.clk}</b> · {h.text}</> : 'Tap or hover a kick for its description.'}</div>
+    </div>
+  );
+}
+
+function DefenseStats({ plays, d }: { plays: GamePlay[]; d: DefenseGame }) {
+  const n = (k: string) => plays.filter((p) => p.kind === k).length;
+  const total = plays.reduce((a, p) => a + p.pts, 0) + d.tierPts.pa + d.tierPts.ya;
+  const sg = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x)}`;
+  return <Tiles tiles={[
+    [String(n('sack')), 'sacks'], [String(n('int')), 'interceptions'], [String(n('fr')), 'fumbles recovered'], [String(n('td')), 'D/ST touchdowns'],
+    [`${d.allowed}`, `points allowed (${sg(d.tierPts.pa)})`], [`${d.yards}`, `yards allowed (${sg(d.tierPts.ya)})`], [pts(total), 'fantasy points'],
+  ]} />;
+}
+
+const tierLabel = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x)}`;
+
+/** Points allowed through the game, a step line over the league's tiers (each band labeled with its fantasy points). */
+function PointsAllowed({ d }: { d: DefenseGame }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(640);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(Math.max(300, Math.round(el.clientWidth))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = 240, padL = 34, padR = 44, padT = 10, padB = 24;
+  const top = Math.max(35, Math.ceil((d.allowed + 8) / 7) * 7);
+  const X = (e: number) => padL + e * (W - padL - padR);
+  const Y = (v: number) => padT + (H - padT - padB) * (1 - v / top);
+  const last = d.pa[d.pa.length - 1];
+  let path = `M${X(0)},${Y(0)}`;
+  for (const [el, v] of d.pa.slice(1)) path += ` H${X(el)} V${Y(v)}`;
+  const nowEl = Math.max(last[0], 0.02);
+  path += ` H${X(nowEl)}`;
+  let lo = -0.5;
+  const bands = d.paTiers.map(([hi, p]) => { const b = { lo, hi: Math.min(hi, top) + 0.5, p, cur: d.allowed > lo && d.allowed <= hi + 0.5 - 0.5 }; lo = hi + 0.5; return b; })
+    .filter((b) => b.lo < top);
+  return (
+    <div ref={box}>
+      <svg viewBox={`0 0 ${W} ${H}`} class="gv-chart" role="img" aria-label="Points allowed through the game">
+        {bands.map((b, k) => (
+          <g key={k}>
+            <rect x={padL} width={W - padL - padR} y={Y(b.hi)} height={Math.max(0, Y(Math.max(0, b.lo)) - Y(b.hi))} fill={b.cur ? 'rgba(51,140,237,0.16)' : k % 2 ? 'rgba(255,255,255,0.025)' : 'transparent'} />
+            <text x={W - padR + 6} y={(Y(b.hi) + Y(Math.max(0, b.lo))) / 2 + 4} class={`pl-axis ${b.p > 0 ? 'up' : b.p < 0 ? 'down' : ''}`}>{tierLabel(b.p)}</text>
+          </g>
+        ))}
+        {[0.25, 0.5, 0.75].map((q) => <line key={q} x1={X(q)} x2={X(q)} y1={padT} y2={H - padB} stroke="var(--line)" />)}
+        {Array.from({ length: Math.floor(top / 7) + 1 }, (_, k) => k * 7).map((t) => <text key={t} x={padL - 6} y={Y(t) + 4} text-anchor="end" class="pl-axis">{t}</text>)}
+        {['Q1', 'Q2', 'Q3', 'Q4'].map((q, i) => <text key={q} x={X(i * 0.25 + 0.125)} y={H - 6} text-anchor="middle" class="pl-axis">{q}</text>)}
+        <path d={path} fill="none" stroke="#eb6263" stroke-width={2.5} stroke-linejoin="round" />
+        {d.pa.slice(1).map(([el, v], k) => <circle key={k} cx={X(el)} cy={Y(v)} r={3.5} fill="#eb6263" stroke="var(--card)" stroke-width={1.5} />)}
+        <text x={X(nowEl) - 6} y={Y(last[1]) - 7} text-anchor="end" class="pl-axis" font-weight={700}>{last[1]}</text>
+      </svg>
+    </div>
+  );
+}
+
+const DRIVE_COLOR = (r: string) => (/Interception|Fumble/i.test(r) ? '#0aac23' : /Touchdown/i.test(r) ? '#eb6263' : /Field Goal$|^FG$/i.test(r) && !/Missed|Blocked/i.test(r) ? '#e76624'
+  : /Interception|Fumble|Downs|Safety|Blocked|Missed/i.test(r) ? '#0aac23' : '#7d8899');
+
+/** The opponent's drives on the field (attacking right): one row each, colored by how it ended. */
+function Drives({ d, plays }: { d: DefenseGame; plays: GamePlay[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(720);
+  const [hover, setHover] = useState<number | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(Math.max(300, Math.round(el.clientWidth))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const narrow = W < 520;
+  const ROW = 18, TOP = 26, H = TOP + Math.max(3, d.drives.length) * ROW + 8;
+  const ez = narrow ? 24 : 40, lab = narrow ? 64 : 110, yd = (W - ez - lab - 8) / 100;
+  const X = (toGo: number) => 8 + (100 - toGo) * yd;
+  const goal = X(0);
+  const marks = plays.filter((p) => ['sack', 'int', 'fr'].includes(p.kind));
+  // Each sack or takeaway sits on the drive it happened in.
+  const driveOf = (p: GamePlay) => d.drives.findIndex((x) => p.n != null && p.n >= x.n0 && p.n <= x.n1);
+  // A drive that ended in a takeaway is drawn to where the ball changed hands.
+  const lost = new Map<number, number>();
+  for (const m of marks) if (m.kind !== 'sack') { const k = driveOf(m); if (k >= 0 && /Interception|Fumble/i.test(d.drives[k].result)) lost.set(k, m.los); }
+  const h = hover != null ? d.drives[hover] : null;
+  const short = (r: string) => (/Interception (Return )?Touchdown/i.test(r) ? 'Pick-six' : /Fumble (Return )?Touchdown/i.test(r) ? 'Fumble TD' : narrow ? r.replace('Touchdown', 'TD').replace('Field Goal', 'FG').replace('Interception', 'INT').replace('End of Half', 'Half').replace('End of Game', 'End').replace('Missed FG', 'Miss FG') : r);
+  return (
+    <div class="gv-field-wrap" ref={box}>
+      <svg viewBox={`0 0 ${W} ${H}`} class="gv-field" role="img" aria-label="Opponent drives" onMouseLeave={() => setHover(null)}>
+        <rect x={0} y={0} width={goal + ez} height={H} rx={10} fill="#123222" />
+        <rect x={goal} y={0} width={ez} height={H} fill="#0e281b" />
+        {Array.from({ length: 11 }, (_, k) => k * 10).map((y) => (
+          <g key={y}>
+            <line x1={X(100 - y)} x2={X(100 - y)} y1={0} y2={H} stroke="rgba(255,255,255,0.14)" />
+            {y > 0 && y < 100 && (!narrow || y % 20 === 0) && <text x={X(100 - y)} y={16} text-anchor="middle" class="gv-yard">{y <= 50 ? y : 100 - y}</text>}
+          </g>
+        ))}
+        {d.drives.map((x, k) => {
+          const y = TOP + k * ROW + ROW / 2;
+          const c = DRIVE_COLOR(x.result);
+          const a = X(x.from), b = X(lost.get(k) ?? (/Interception|Fumble/i.test(x.result) ? x.to : x.to));
+          return (
+            <g key={k} opacity={hover != null && hover !== k ? 0.25 : 1} onMouseEnter={() => setHover(k)} onClick={() => setHover(k)} style={{ cursor: 'pointer' }}>
+              <rect x={0} y={y - ROW / 2} width={W} height={ROW} fill="transparent" />
+              <line x1={a} x2={Math.abs(b - a) < 3 ? a + 3 : b} y1={y} y2={y} stroke={c} stroke-width={7} stroke-linecap="round" opacity={0.9} />
+              <text x={goal + ez + 6} y={y + 4} class="gv-kick" fill={c}>{short(x.result)}{x.pts && !/Interception|Fumble/i.test(x.result) ? ` ${x.pts}` : ''}</text>
+            </g>
+          );
+        })}
+        {marks.map((p, i) => {
+          const k = driveOf(p);
+          if (k < 0) return null;
+          const y = TOP + k * ROW + ROW / 2, x = X(p.los);
+          return p.kind === 'sack' ? <path key={i} d={`M${x - 5},${y - 9} L${x + 5},${y - 9} L${x},${y - 2} Z`} fill="#f2b84b" />
+            : <circle key={i} cx={x} cy={y} r={5.5} fill="#fff" stroke="#0aac23" stroke-width={3} />;
+        })}
+      </svg>
+      <div class="gv-legend small">
+        <span><i style={{ background: '#eb6263' }} />touchdown</span><span><i style={{ background: '#e76624' }} />field goal</span>
+        <span><i style={{ background: '#0aac23' }} />takeaway or stop</span><span><i style={{ background: '#7d8899' }} />punt or end of half</span>
+        <span><i style={{ background: '#f2b84b', borderRadius: 0 }} />sack</span><span><i style={{ background: '#fff', boxShadow: 'inset 0 0 0 2px #0aac23' }} />turnover</span>
+      </div>
+      <div class="muted small pl-dist-note gv-desc">{h ? <><b>Q{h.q} {h.clk}</b> · {h.result} · started at {h.from > 50 ? `own ${100 - h.from}` : h.from === 50 ? 'midfield' : `the ${h.from}`}{h.pts ? ` · ${h.pts} points` : ''}</> : 'Tap or hover a drive for details.'}</div>
     </div>
   );
 }

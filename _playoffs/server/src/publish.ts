@@ -215,6 +215,7 @@ async function main() {
   writeFileSync(join(DATA_OUT, 'scenarios.json'), JSON.stringify(store.scenario ?? null));
   // This week's plays for the player pages' game view.
   if (store.plays) writeFileSync(join(DATA_OUT, `plays-${store.plays.sp}.json`), JSON.stringify(store.plays.byPlayer));
+  if (store.plays) writeFileSync(join(DATA_OUT, `defense-${store.plays.sp}.json`), JSON.stringify(store.plays.defense));
   // Player outlooks, one file per scoring period, so a player page downloads only the week it shows.
   const sps = [...new Set((store.outlook ?? []).map((p) => p.sp))];
   for (const sp of sps) writeFileSync(join(DATA_OUT, `players-${sp}.json`), JSON.stringify(store.outlook!.filter((p) => p.sp === sp)));

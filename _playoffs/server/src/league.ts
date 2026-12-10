@@ -10,7 +10,7 @@ import { buildOutlooks } from './outlook.js';
 import { annotateBoxes, loadSnap, saveSnap, updateSnap, type Snap } from './ours.js';
 import { lineupAdvice } from './lineup.js';
 import { buildPlays, makeScorer } from './plays.js';
-import type { GamePlay, PlayerOutlook } from './types.js';
+import type { GamePlay, DefenseGame, PlayerOutlook } from './types.js';
 import type { Bracket, LeagueState, Matchup, NflGame, TeamBox } from './types.js';
 
 export interface Store {
@@ -22,7 +22,7 @@ export interface Store {
   /** Player outlooks for every scoring period still to play (the player pages). */
   outlook?: PlayerOutlook[];
   /** This week's plays by rostered player id (the player pages' game view). */
-  plays?: { sp: number; byPlayer: Record<number, GamePlay[]> };
+  plays?: { sp: number; byPlayer: Record<number, GamePlay[]>; defense: Record<number, DefenseGame> };
   /** Our projections and ESPN's per week, as of each player's kickoff (the accuracy scorecard). */
   snap?: Snap;
   boxCache: Map<string, any[]>; // `${mp}:${sp}` -> schedule entries (completed scoring periods only)
@@ -353,11 +353,11 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
       const roster = [];
       for (const b of boxes.values()) if (b.scoringPeriod === csp) for (const l of [...b.starters, ...b.bench]) {
         const id = abbrToId.get(l.proTeam);
-        if (id != null && l.pos !== 'D/ST' && l.pos !== 'K') roster.push({ id: l.id, name: l.name, pro: id });
+        if (id != null) roster.push({ id: l.id, name: l.name, pro: id, dst: l.pos === 'D/ST' });
       }
       const games = nflGames.map((g) => ({ id: g.id, state: g.state, home: abbrToId.get(g.home) ?? -1, away: abbrToId.get(g.away) ?? -1 }));
-      const score = makeScorer(league.settings.scoringSettings?.scoringItems ?? []);
-      store.plays = { sp: csp, byPlayer: await buildPlays(store.dataDir, cfg.season, csp, games, roster, score, fetchGameSummary) };
+      const items = league.settings.scoringSettings?.scoringItems ?? [];
+      store.plays = { sp: csp, ...(await buildPlays(store.dataDir, cfg.season, csp, games, roster, makeScorer(items), fetchGameSummary, makeScorer(items, 16))) };
     } catch (e) {
       console.warn('play-by-play skipped:', (e as Error).message);
     }

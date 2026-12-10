@@ -647,3 +647,7 @@ td .down { color: var(--bad); font-weight: 700; }
 .gv-chips button.active { color: var(--text); border-color: var(--accent); }
 .gv-desc { min-height: 2.8em; }
 .gv-dot.k-sack { background: #e76624; }
+.gv-kick { fill: rgba(255,255,255,0.75); font-size: 11.5px; font-weight: 700; }
+.gv-xp { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-weight: 800; }
+.gv-xp .up { color: var(--good); } .gv-xp .down { color: var(--bad); }
+.pl-axis.up { fill: var(--good); } .pl-axis.down { fill: var(--bad); }

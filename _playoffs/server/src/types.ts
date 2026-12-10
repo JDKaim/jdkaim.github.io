@@ -350,8 +350,14 @@ export interface GamePlay {
   el: number;
   /** Yards to the end zone at the snap. */
   los: number;
-  kind: 'run' | 'catch' | 'inc' | 'int' | 'sack' | 'fumble' | 'two';
-  role: 'passer' | 'target' | 'rusher' | 'fumble';
+  /** Offense: run/catch/inc/int/sack/fumble/two. Kicker: fg/xp. Defense (D/ST): sack, int, fr (fumble recovered),
+   *  ff (forced fumble), td, safety, block. */
+  kind: 'run' | 'catch' | 'inc' | 'int' | 'sack' | 'fumble' | 'two' | 'fg' | 'xp' | 'fr' | 'ff' | 'td' | 'safety' | 'block';
+  role: 'passer' | 'target' | 'rusher' | 'fumble' | 'kicker' | 'defense';
+  /** Kicks: made or missed. */
+  good?: boolean;
+  /** Defense plays: the play's index in the game (to place it on its drive). */
+  n?: number;
   yds: number;
   side: 'L' | 'M' | 'R';
   deep: boolean;
@@ -363,4 +369,35 @@ export interface GamePlay {
   /** Fantasy points from this play (yardage bonuses land on the play that crosses the line). */
   pts: number;
   text: string;
+}
+
+/** One opponent drive, as a team defense saw it (the D/ST page). */
+export interface DefenseDrive {
+  /** First and last play of the drive (indexes in the game). */
+  n0: number;
+  n1: number;
+  q: number;
+  clk: string;
+  el: number;
+  /** Yards from the end zone the defense protects, at the start and end of the drive. */
+  from: number;
+  to: number;
+  /** ESPN's result, e.g. Punt, Touchdown, Field Goal, Interception, Downs, End of Half. */
+  result: string;
+  /** Points the opponent scored on the drive. */
+  pts: number;
+}
+
+/** A team defense's game (the D/ST page): opponent drives, points allowed through the game, yards allowed. */
+export interface DefenseGame {
+  opp: string;
+  drives: DefenseDrive[];
+  /** Points allowed after each opponent score: [share of the game played, total]. */
+  pa: [number, number][];
+  allowed: number;
+  yards: number;
+  /** Fantasy points from the points-allowed and yards-allowed tiers, as things stand. */
+  tierPts: { pa: number; ya: number };
+  /** The league's points-allowed tiers: [most points allowed in the tier, fantasy points]. */
+  paTiers: [number, number][];
 }
