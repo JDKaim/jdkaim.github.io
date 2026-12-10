@@ -17,7 +17,7 @@ const p = await b.newPage();
 for (const t of state.teams) {
   let bytes, type;
   try {
-    if (t.logo.startsWith('logos/')) { bytes = readFileSync(`${REPO}/web/public/${t.logo}`); type = 'image/jpeg'; }
+    if (/^logos\/\d+\.(jpg|png|gif|webp)$/.test(t.logo)) { bytes = readFileSync(`${REPO}/web/public/${t.logo}`); type = 'image/jpeg'; }
     else if (/^https:\/\/g\.espncdn\.com\/lm-static\/.*\.svg$/.test(t.logo)) { const r = await fetch(t.logo); if (!r.ok) throw new Error(r.status); bytes = Buffer.from(await r.arrayBuffer()); type = 'image/svg+xml'; }
     else { console.log(`team ${t.id}: skipped (${t.logo || 'no logo'})`); continue; }
   } catch (e) { console.log(`team ${t.id}: fetch failed ${e.message}`); continue; }

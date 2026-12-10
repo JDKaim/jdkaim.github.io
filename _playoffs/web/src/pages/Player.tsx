@@ -70,7 +70,7 @@ export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; s
         <Headshot p={line} size={96} />
         <div class="pl-hero-info">
           <h1 class="pl-name">{o.name}{o.status && o.status !== 'ACTIVE' && <span class="inj" title={o.status.replace('_', ' ')}>{o.status.replace('_', ' ').toLowerCase()}</span>}</h1>
-          <div class="muted">{o.pos} · {o.nfl}{o.opp ? ` vs ${o.opp}` : ''} <ShareButton slug={`player-${Math.abs(o.id)}`} /></div>
+          <div class="muted">{o.pos} · {o.nfl}{o.opp ? (g && g.away === o.nfl ? ` @ ${o.opp}` : ` vs ${o.opp}`) : ''} <ShareButton slug={`player-${Math.abs(o.id)}`} /></div>
           {g && (
             <a class="pl-game" href={`#/nfl/${g.id}`}>
               {g.state === 'pre' ? <>Kickoff {kickoff(g.kickoff)}</> : <>

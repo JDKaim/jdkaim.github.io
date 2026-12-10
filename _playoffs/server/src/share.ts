@@ -2,14 +2,14 @@
 // that thing, drawn the same dependency-free way as the site's main preview (og.ts), with player headshots, NFL logos
 // and team logos (img.ts). Each page sends people on to the right view of the app.
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Canvas, H, W, circle, hex, load, picture, png, type RGB } from './og.js';
-import { loadImg, prefetch, refKey, type ImgRef } from './img.js';
+import { loadImg, prefetch, pruneImgs, refKey, type ImgRef } from './img.js';
 import type { GamePlay, HistoryPoint, LeagueState, PlayerLine, SeasonReview } from './types.js';
 
 /** Bumped when the card drawing changes, so cached pictures are drawn again. */
-const CARD_V = 2;
+const CARD_V = 3;
 const SLUG = /^[a-z0-9-]{1,80}$/;
 
 export interface Stat { label: string; value: string; color?: string }
@@ -48,17 +48,18 @@ function avatar(x: Ctx, r: ImgRef | null | undefined, left: number, top: number,
   if (opts.ring) circle(x.c, cx, cy, size / 2 + 4, hex(opts.ring));
   circle(x.c, cx, cy, size / 2, DISC);
   const img = r ? x.pic(r) : null;
+  if (r?.kind === 'team' && r.abbr) initials = r.abbr;
   if (img) picture(x.c, img, left, top, size, { focusY: opts.focusY });
   else if (initials) {
     const f = size >= 120 ? x.fonts.big : size >= 70 ? x.fonts.name : x.fonts.small;
-    const t = initials.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase() || '?';
+    const t = r?.kind === 'team' && r.abbr ? r.abbr.slice(0, size >= 70 ? 4 : 3) : initials.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase() || '?';
     x.c.text(f, t, cx, Math.round(cy - f.h / 2), MUTED, { center: true });
   }
 }
 
-function gradeBadge(x: Ctx, g: string, right: number, top: number) {
+function gradeBadge(x: Ctx, g: string, right: number, top: number, min = 64) {
   const gc = hex(GRADE_COLOR[g[0]] ?? GRAY);
-  const gw = Math.max(64, x.c.width(x.fonts.pct, g) + 28);
+  const gw = Math.max(min, x.c.width(x.fonts.pct, g) + 28);
   x.c.rect(right - gw, top, gw, 52, gc, 0.16, 10);
   x.c.text(x.fonts.pct, g, right - gw / 2, top + 6, gc, { center: true });
   return gw;
@@ -75,7 +76,7 @@ function drawRows(x: Ctx, rows: Row[], headline?: string) {
   for (const r of rows) {
     const col = hex(r.color ?? BLUE);
     let right = W - 64;
-    if (r.grade) right -= gradeBadge(x, r.grade, right, y - 4) + 20;
+    if (r.grade) right -= gradeBadge(x, r.grade, right, y - 4, 96) + 20;
     if (r.value) { c.text(fonts.pct, r.value, right, y, col, { right: true }); right -= c.width(fonts.pct, r.value) + 28; }
     let left = 92;
     if (r.icon !== undefined) { avatar(x, r.icon, 64, y - 4, 54, r.label); left = 136; } else c.rect(64, y + 8, 10, 30, col, 1, 3);
@@ -91,7 +92,7 @@ function drawRows(x: Ctx, rows: Row[], headline?: string) {
 
 function drawPlayer(x: Ctx, k: Extract<Card, { layout: 'player' }>) {
   const { c, fonts } = x;
-  const size = 300, top = 158;
+  const size = 300, top = 178;
   avatar(x, k.head, 64, top, size, k.name, { focusY: 0.35 });
   if (k.badge) avatar(x, k.badge, 64 + size - 92, top + size - 92, 92, '', { ring: '#0b0e13' });
   const left = 64 + size + 48, width = W - 64 - left;
@@ -110,7 +111,7 @@ function drawPlayer(x: Ctx, k: Extract<Card, { layout: 'player' }>) {
 
 function drawVersus(x: Ctx, k: Extract<Card, { layout: 'versus' }>) {
   const { c, fonts } = x;
-  let top = 146;
+  let top = k.headline ? 146 : 176;
   if (k.headline) { c.text(fonts.big, k.headline, W / 2, top - 4, hex(WHITE), { center: true, max: W - 128 }); top += 84; }
   const size = k.headline ? 140 : 170;
   k.sides.forEach((s, i) => {
@@ -130,7 +131,7 @@ function drawTrade(x: Ctx, k: Extract<Card, { layout: 'trade' }>) {
   const n = Math.min(3, k.sides.length), gap = 24, colW = (W - 128 - gap * (n - 1)) / n;
   k.sides.slice(0, 3).forEach((s, i) => {
     const left = Math.round(64 + i * (colW + gap)), y = top + 90;
-    c.rect(left, y, Math.round(colW), 312, [255, 255, 255], 0.035, 16);
+    c.rect(left, y, Math.round(colW), 296, [255, 255, 255], 0.035, 16);
     avatar(x, s.icon, left + 16, y + 16, 52, s.name);
     const gw = gradeBadge(x, s.grade, left + colW - 16, y + 16);
     c.text(fonts.name, s.name, left + 80, y + 22, hex(WHITE), { max: colW - 80 - gw - 30 });
@@ -144,9 +145,10 @@ function drawTrade(x: Ctx, k: Extract<Card, { layout: 'trade' }>) {
       circle(c, lx + hs / 2, y + 88 + hs / 2, hs / 2, DISC);
       c.text(fonts.name, `+${s.heads.length - 3}`, lx + hs / 2, Math.round(y + 88 + hs / 2 - fonts.name.h / 2), hex(WHITE), { center: true });
     }
-    c.text(fonts.small, s.names, left + 16, y + 200, MUTED, { max: colW - 32 });
-    c.text(fonts.pct, s.value, left + 16, y + 246, hex(s.color));
-    c.text(fonts.small, 'pts added', left + 28 + c.width(fonts.pct, s.value), y + 256, MUTED);
+    const nf = c.width(fonts.name, s.names) <= colW - 32 ? fonts.name : fonts.small;
+    c.text(nf, s.names, left + 16, y + 194, nf === fonts.name ? hex(WHITE) : MUTED, { max: colW - 32 });
+    c.text(fonts.pct, s.value, left + 16, y + 238, hex(s.color));
+    c.text(fonts.small, 'pts added', left + 28 + c.width(fonts.pct, s.value), y + 248, MUTED);
   });
 }
 
@@ -168,7 +170,10 @@ export function renderCard(card: Card, webDir: string, imgDir: string): Buffer {
 // ---- What to share ----
 
 const name = (s: LeagueState, id: number | null | undefined) => s.teams.find((t) => t.id === id)?.name ?? '?';
-const teamIcon = (s: LeagueState, id: number | null | undefined): ImgRef => ({ kind: 'team', id: Number(id), logo: s.teams.find((t) => t.id === id)?.logo ?? '' });
+const teamIcon = (s: LeagueState, id: number | null | undefined): ImgRef => {
+  const t = s.teams.find((x) => x.id === id);
+  return { kind: 'team', id: Number(id), logo: t?.logo ?? '', abbr: (t?.abbrev ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4) };
+};
 const head = (p: { id: number; pos: string; pro?: string }): ImgRef | null =>
   p.pos === 'D/ST' ? (p.pro && /^[A-Za-z]{2,4}$/.test(p.pro) ? { kind: 'nfl', abbr: p.pro.toLowerCase() } : null) : p.id > 0 ? { kind: 'head', id: p.id } : null;
 
@@ -226,9 +231,12 @@ export function buildShares({ s, review, recaps, history, plays }: ShareInput): 
     if (o && o.title > 0) stats.push({ label: 'title odds', value: pc(o.title), color: GOLD });
     else if (o && o.toiletLoser > 0) stats.push({ label: 'Toilet Bowl risk', value: pc(o.toiletLoser), color: BAD });
     if (k >= 0) { const g = curved(k, office.length); stats.push({ label: 'front office', value: g, color: GRADE_COLOR[g[0]] }); }
+    const wk = s.matchups.find((m) => m.matchupPeriod === s.currentMatchupPeriod && (m.homeId === t.id || m.awayId === t.id));
+    const opp = wk ? (wk.homeId === t.id ? wk.awayId : wk.homeId) : null;
+    const line = wk && opp != null ? `${wk.label} vs ${name(s, opp)}` : `${t.pointsFor.toFixed(1)} points for  ·  ${t.pointsAgainst.toFixed(1)} against`;
     out.push({
       slug: `team-${t.id}`, route: `#/team/${t.id}`, title: t.name, desc: `#${t.seed} seed, ${t.wins}-${t.losses}.${o && o.title > 0 ? ` ${pc(o.title)} to win the title.` : ''}`,
-      card: { layout: 'player', kicker: `#${t.seed} seed  ·  ${t.pointsFor.toFixed(1)} points for`, foot: `${site}  ·  team page`, head: teamIcon(s, t.id), name: t.name, line: `Lunch Lads League ${s.season}`, stats },
+      card: { layout: 'player', kicker: `#${t.seed} seed  ·  ${t.pointsFor.toFixed(1)} points for`, foot: `${site}  ·  team page`, head: teamIcon(s, t.id), name: t.name, line, stats },
     });
   });
 
@@ -275,7 +283,7 @@ export function buildShares({ s, review, recaps, history, plays }: ShareInput): 
         card: {
           layout: 'player', kicker: `Week ${b.scoringPeriod}  ·  ${big ? 'balled out' : st === 'live' ? 'live' : st === 'final' ? 'final' : 'outlook'}`,
           foot: `${site}  ·  every play of the game`, head: head({ id: p.id, pos: p.pos, pro: p.proTeam }), badge: teamIcon(s, team), name: p.name,
-          line: `${p.pos}  ·  ${p.proTeam}${p.opponent ? ` ${p.opponent}` : ''}  ·  ${p.starter ? 'starting' : 'bench'} for ${name(s, team)}`,
+          line: `${p.pos}  ·  ${p.proTeam}${p.opponent ? ` ${p.opponent.replace(/^@/, '@ ')}` : ''}  ·  ${p.starter ? 'starting' : 'bench'} for ${name(s, team)}`,
           stats, note: big ? `${(p.points / p.projected).toFixed(1)}x the projection` : undefined,
         },
       });
@@ -309,12 +317,12 @@ export function buildShares({ s, review, recaps, history, plays }: ShareInput): 
     const g = (id: string) => r.games.find((x: any) => x.id === id);
     const res = (x: any) => (x.homePoints >= x.awayPoints ? [x.homeId, x.awayId, x.homePoints, x.awayPoints] : [x.awayId, x.homeId, x.awayPoints, x.homePoints]);
     const rows: Row[] = [];
-    if (r.high) rows.push({ label: `High score: ${name(s, r.high.teamId)}`, value: Number(r.high.points).toFixed(1), color: GOOD, icon: teamIcon(s, r.high.teamId) });
+    if (r.high) rows.push({ label: `High score: ${name(s, r.high.teamId)}`, value: Number(r.high.points).toFixed(1), sub: 'points, the most this week', color: GOOD, icon: teamIcon(s, r.high.teamId) });
     const blow = g(r.blowout);
-    if (blow) { const [w, l, a, b] = res(blow); rows.push({ label: `Blowout: ${name(s, w)} over ${name(s, l)}`, value: `+${(a - b).toFixed(1)}`, color: GOLD, icon: teamIcon(s, w) }); }
-    if (r.upset) rows.push({ label: `Upset: ${name(s, r.upset.winnerId)} over ${name(s, r.upset.loserId)}`, value: pc(r.upset.pre), color: BLUE, icon: teamIcon(s, r.upset.winnerId) });
+    if (blow) { const [w, l, a, b] = res(blow); rows.push({ label: `Blowout: ${name(s, w)} over ${name(s, l)}`, value: `+${(a - b).toFixed(1)}`, sub: 'margin of victory', color: GOLD, icon: teamIcon(s, w) }); }
+    if (r.upset) rows.push({ label: `Upset: ${name(s, r.upset.winnerId)} over ${name(s, r.upset.loserId)}`, value: pc(r.upset.pre), sub: 'chance to win before kickoff', color: BLUE, icon: teamIcon(s, r.upset.winnerId) });
     const mvp = r.mvps?.[0];
-    if (mvp) rows.push({ label: `MVP: ${mvp.player.name}`, value: Number(mvp.player.points).toFixed(1), color: PURPLE, icon: head({ id: mvp.player.id, pos: mvp.player.pos, pro: mvp.player.proTeam }) ?? teamIcon(s, mvp.teamId) });
+    if (mvp) rows.push({ label: `MVP: ${mvp.player.name}`, value: Number(mvp.player.points).toFixed(1), sub: 'fantasy points', color: PURPLE, icon: head({ id: mvp.player.id, pos: mvp.player.pos, pro: mvp.player.proTeam }) ?? teamIcon(s, mvp.teamId) });
     out.push({ slug: `recap-${r.week}`, route: `#/recap/${r.week}`, title: `Week ${r.week} recap`, desc: rows.map((x) => `${x.label} (${x.value})`).join('. '), card: { layout: 'rows', kicker: `Week ${r.week} recap`, rows, foot: `${site}  ·  weekly recaps` } });
     for (const x of r.games) safe(() => {
       if (x.awayId == null) return;
@@ -324,8 +332,8 @@ export function buildShares({ s, review, recaps, history, plays }: ShareInput): 
         slug: `result-${String(x.id).toLowerCase()}`, route: `#/recap/${r.week}`, title: `${name(s, w)} beat ${name(s, l)}, ${a.toFixed(1)} to ${b.toFixed(1)}`, desc: `${x.label}.`,
         card: {
           layout: 'versus', kicker: `${x.label}  ·  final${pre != null && pre < 0.4 ? `  ·  upset (${pc(pre)} before kickoff)` : ''}`, headline: `${name(s, w)} won by ${(a - b).toFixed(1)}`,
-          sides: [{ icon: teamIcon(s, w), name: name(s, w), value: a.toFixed(1), color: GOOD, won: true, sub: 'winner' }, { icon: teamIcon(s, l), name: name(s, l), value: b.toFixed(1), color: BAD, sub: `lost by ${(a - b).toFixed(1)}` }],
-          mid: 'beat', foot: `${site}  ·  weekly recaps`,
+          sides: [{ icon: teamIcon(s, w), name: name(s, w), value: a.toFixed(1), color: GOOD, won: true, sub: pre != null ? `${pc(pre)} before kickoff` : undefined }, { icon: teamIcon(s, l), name: name(s, l), value: b.toFixed(1), color: BAD, sub: pre != null ? `${pc(1 - pre)} before kickoff` : undefined }],
+          mid: 'vs', foot: `${site}  ·  weekly recaps`,
         },
       });
     });
@@ -341,15 +349,17 @@ export function buildShares({ s, review, recaps, history, plays }: ShareInput): 
       if (!t.sides.length || t.sides.some((x) => !Number.isFinite(x.team))) return;
       const early = t.week > through || t.sides.every((x) => x.got.every((g) => g.starts === 0));
       const net = (x: (typeof t.sides)[number]) => x.por - t.sides.filter((o) => o !== x).reduce((a, o) => a + o.por, 0) / Math.max(1, t.sides.length - 1);
-      const best = [...t.sides].sort((a, b) => b.por - a.por)[0];
+      const ranked = [...t.sides].sort((a, b) => b.por - a.por);
+      const gap = ranked.length > 1 ? ranked[0].por - ranked[1].por : 0;
+      const best = gap >= 1 ? ranked[0] : null; // same rule as the season page: under a point is even
       out.push({
         slug, route: '#/season/trades',
         title: early ? `Trade: ${t.sides.map((x) => name(s, x.team)).join(' and ')}` : `Trade grades: ${t.sides.map((x) => `${name(s, x.team)} ${gradeOf(net(x))}`).join(', ')}`,
         desc: t.sides.map((x) => `${name(s, x.team)} got ${x.got.map((g) => g.player.name).join(', ')}`).join('; '),
         card: {
-          layout: 'trade', kicker: `Trade before week ${t.week}  ·  points added in the lineup since`, headline: early ? 'Too soon to tell' : `${name(s, best.team)} won the trade`, foot: `${site}  ·  every trade, graded`,
+          layout: 'trade', kicker: `Trade before week ${t.week}  ·  points added in the lineup since`, headline: early ? 'Too soon to tell' : best ? `${name(s, best.team)} won by ${gap.toFixed(1)} pts` : 'About even so far', foot: `${site}  ·  every trade, graded`,
           sides: t.sides.map((x) => ({
-            icon: teamIcon(s, x.team), name: name(s, x.team), grade: early ? 'INC' : gradeOf(net(x)), value: signed(x.por), color: early ? BLUE : x === best ? GOOD : BAD,
+            icon: teamIcon(s, x.team), name: name(s, x.team), grade: early ? 'INC' : gradeOf(net(x)), value: signed(x.por), color: early || !best ? BLUE : x === best ? GOOD : BAD,
             heads: x.got.map((g) => pic(g.player)).filter((h): h is ImgRef => !!h), names: x.got.map((g) => g.player.name).join(', ') || 'nobody who stayed',
           })),
         },
@@ -365,7 +375,7 @@ export function buildShares({ s, review, recaps, history, plays }: ShareInput): 
           layout: 'player', kicker: `${p.por >= 0 ? 'Best pickups' : 'Pickups that hurt'}  ·  ${p.kind} add, week ${p.week}${p.droppedBy ? `  ·  dropped by ${name(s, p.droppedBy)}` : ''}`,
           foot: `${site}  ·  points added above a replacement starter`, head: pic(p.player), badge: teamIcon(s, p.team), name: p.player.name, grade: gradeOf(p.por),
           line: `${p.player.pos}  ·  picked up by ${name(s, p.team)}`,
-          stats: [{ label: 'points added', value: signed(p.por), color: p.por >= 0 ? GOOD : BAD }, { label: 'weeks started', value: `${p.starts}/${p.weeks}` }, { label: 'started pts', value: p.pts.toFixed(1) }],
+          stats: [{ label: 'points added', value: signed(p.por), color: p.por >= 0 ? GOOD : BAD }, { label: 'weeks started', value: `${p.starts}/${p.weeks}` }, { label: 'started pts', value: `${p.pts < 0 ? '−' : ''}${Math.abs(p.pts).toFixed(1)}` }],
         },
       });
     });
@@ -376,9 +386,9 @@ export function buildShares({ s, review, recaps, history, plays }: ShareInput): 
         slug: `${kind}-${Math.abs(d.player.id)}`, route: '#/season/draft', title: `Draft ${kind}: ${d.player.name} (${name(s, d.team)})`,
         desc: `Drafted ${d.player.pos}${d.posPick} at pick ${d.pick}, finished ${d.player.pos}${d.finish ?? '?'}.`,
         card: {
-          layout: 'player', kicker: `Draft ${kind}s  ·  pick ${d.pick}, round ${d.round}`, foot: `${site}  ·  draft vs finish`,
+          layout: 'player', kicker: `Draft ${kind}  ·  pick ${d.pick}, round ${d.round}`, foot: `${site}  ·  draft vs finish`,
           head: pic(d.player), badge: teamIcon(s, d.team), name: d.player.name, grade: gradeOf(d.vsSlot, 4), line: `drafted by ${name(s, d.team)}${d.espnRank ? `  ·  ESPN preseason #${d.espnRank}` : ''}`,
-          stats: [{ label: 'drafted', value: `${d.player.pos}${d.posPick}`, color: BLUE }, { label: 'finished', value: d.finish ? `${d.player.pos}${d.finish}` : '–', color: kind === 'steal' ? GOOD : BAD }, { label: 'vs slot', value: signed(d.vsSlot), color: kind === 'steal' ? GOOD : BAD }],
+          stats: [{ label: 'drafted', value: `${d.player.pos}${d.posPick}`, color: BLUE }, { label: 'finished', value: d.finish ? `${d.player.pos}${d.finish}` : '–', color: kind === 'steal' ? GOOD : BAD }, { label: 'pts vs pick slot', value: signed(d.vsSlot), color: kind === 'steal' ? GOOD : BAD }],
         },
       });
     });
@@ -393,7 +403,7 @@ export function buildShares({ s, review, recaps, history, plays }: ShareInput): 
       });
       out.push({
         slug: 'calc', route: '#/season/calc', title: 'Would you make this trade?', desc: 'The Lunch Lads trade calculator: any trade, graded on each team\'s best lineup for the rest of the season.',
-        card: { layout: 'rows', kicker: 'Trade calculator', headline: 'Would you make this trade?', foot: `${site}  ·  graded on each team's best lineup`, rows: office.slice(0, 2).map((x, k) => ({ label: name(s, x.t.team), value: '?', color: ROW_COLORS[k], icon: teamIcon(s, x.t.team), sub: 'rest-of-season lineup change' })) },
+        card: { layout: 'rows', kicker: 'Trade calculator', headline: 'Would you make this trade?', foot: `${site}  ·  graded on each team's best lineup`, rows: [{ label: 'Pick any players from any two teams', sub: 'starters, bench, D/ST and kickers', color: BLUE }, { label: 'Each side graded on its best lineup', sub: 'ESPN rest-of-season projections, byes included', color: GOOD }] },
       });
     });
   }
@@ -447,6 +457,7 @@ export async function writeShares(shares: Share[], outDir: string, cacheDir: str
     const h = createHash('sha1').update(`${CARD_V}:${JSON.stringify(sh.card)}:${have.join(',')}`).digest('hex').slice(0, 10);
     const img = `${sh.slug}-${h}.png`;
     const cached = join(cacheDir, 'cards', img);
+    if (existsSync(cached) && readFileSync(cached).readUInt32BE(0) !== 0x89504e47) rmSync(cached, { force: true });
     if (!existsSync(cached)) {
       try { writeFileSync(cached, renderCard(sh.card, webDir, imgDir)); drawn++; } catch (e) { console.warn(`share card ${sh.slug} not drawn:`, (e as Error).message); continue; }
     }
@@ -468,7 +479,7 @@ export async function writeShares(shares: Share[], outDir: string, cacheDir: str
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="color-scheme" content="dark light" />
 <script src="go.js"></script>
-<meta http-equiv="refresh" content="0; url=../${esc(sh.route)}" />
+${sh.slug === 'calc' ? '<noscript>' : ''}<meta http-equiv="refresh" content="0; url=../${esc(sh.route)}" />${sh.slug === 'calc' ? '</noscript>' : ''}
 </head><body>
 <p><a href="../${esc(sh.route)}">${esc(sh.title)}</a></p>
 </body></html>
@@ -479,12 +490,14 @@ export async function writeShares(shares: Share[], outDir: string, cacheDir: str
   // passes a well-formed one on to the app. Every other page goes on with its meta refresh.
   writeFileSync(join(outDir, 's', 'go.js'), `(function () {
   var h = location.hash;
-  if (/^#\\/season\\/calc\\/\\d{1,4}-\\d{1,4}\\/-?\\d{1,9}(,-?\\d{1,9}){0,40}$/.test(h)) location.replace('../' + h);
+  if (/^#\\/season\\/calc\\/\\d{1,4}-\\d{1,4}\\/-?\\d{1,9}(,-?\\d{1,9}){0,99}$/.test(h)) location.replace('../' + h);
+  else if (/\\/calc\\.html$/.test(location.pathname)) location.replace('../#/season/calc');
 })();
 `);
   writeFileSync(join(outDir, 'data', 'share.json'), JSON.stringify(index));
   // Drop pictures no card uses any more (old scores, old grades).
   const keep = new Set(readdirSync(join(outDir, 'data', 'share')));
   for (const f of readdirSync(join(cacheDir, 'cards'))) if (!keep.has(f)) rmSync(join(cacheDir, 'cards', f), { force: true });
+  pruneImgs(imgDir, new Set(ok.flatMap((sh) => refsOf(sh.card)).map(refKey)));
   return { drawn, fetched };
 }

@@ -1,7 +1,7 @@
 // Pictures for the share cards, without an image library: a small PNG decoder for ESPN's headshots and NFL logos
 // (fetched once from ESPN's image CDN and kept in the data cache), and the team logos pre-rendered by
 // scripts/team-logos.mjs.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync, inflateSync } from 'node:zlib';
 
@@ -19,6 +19,7 @@ export function decodePng(buf: Buffer): Img | null {
     const len = buf.readUInt32BE(off), kind = buf.toString('ascii', off + 4, off + 8);
     const data = buf.subarray(off + 8, off + 8 + len);
     if (off + 12 + len > buf.length) return null;
+    if ((kind === 'IHDR') !== (off === 8) || (kind === 'IHDR' && len !== 13)) return null;
     if (kind === 'IHDR') { w = data.readUInt32BE(0); h = data.readUInt32BE(4); depth = data[8]; type = data[9]; interlace = data[12]; }
     else if (kind === 'PLTE') pal = data;
     else if (kind === 'tRNS') trns = data;
@@ -57,7 +58,7 @@ export function decodePng(buf: Buffer): Img | null {
 }
 
 /** ESPN image CDN paths we draw: player headshots and NFL team logos, by id or abbreviation only. */
-export type ImgRef = { kind: 'head'; id: number } | { kind: 'nfl'; abbr: string } | { kind: 'team'; id: number; logo?: string };
+export type ImgRef = { kind: 'head'; id: number } | { kind: 'nfl'; abbr: string } | { kind: 'team'; id: number; logo?: string; abbr?: string };
 export const refKey = (r: ImgRef) => (r.kind === 'head' ? `head-${r.id}` : r.kind === 'nfl' ? `nfl-${r.abbr}` : `team-${r.id}`);
 
 function cdnUrl(r: ImgRef): string | null {
@@ -78,20 +79,31 @@ export async function prefetch(refs: ImgRef[], dir: string) {
     const none = join(dir, `${refKey(r)}.none`);
     return !existsSync(none) || Date.now() - (Number(readFileSync(none, 'utf8')) || 0) > 7 * 86400_000;
   });
-  let got = 0;
-  for (let i = 0; i < todo.length; i += 6) {
+  let got = 0, failsInRow = 0;
+  const deadline = Date.now() + 90_000; // never let a slow image host hold up the publish
+  for (let i = 0; i < todo.length && Date.now() < deadline && failsInRow < 12; i += 6) {
     await Promise.all(todo.slice(i, i + 6).map(async (r) => {
       const f = join(dir, `${refKey(r)}.png`);
+      let missing = false; // only a definite "no such picture" is remembered for a week; outages are retried next run
       try {
-        const res = await fetch(cdnUrl(r)!, { signal: AbortSignal.timeout(15_000), redirect: 'error' });
+        const res = await fetch(cdnUrl(r)!, { signal: AbortSignal.timeout(6_000), redirect: 'error' });
+        if (res.status === 404) { missing = true; throw new Error('404'); }
         const len = Number(res.headers.get('content-length') ?? 0);
-        if (!res.ok || len > MAX_BYTES) throw new Error(String(res.status));
-        const b = Buffer.from(await res.arrayBuffer());
-        if (b.length > MAX_BYTES || !decodePng(b)) throw new Error('not a usable PNG');
+        if (!res.ok || len > MAX_BYTES || !res.body) throw new Error(String(res.status));
+        const parts: Buffer[] = [];
+        let n = 0;
+        for await (const c of res.body as unknown as AsyncIterable<Uint8Array>) {
+          n += c.length;
+          if (n > MAX_BYTES) throw new Error('too big');
+          parts.push(Buffer.from(c));
+        }
+        const b = Buffer.concat(parts);
+        if (!decodePng(b)) { missing = true; throw new Error('not a usable PNG'); }
         writeFileSync(f, b);
-        got++;
+        got++; failsInRow = 0;
       } catch {
-        writeFileSync(join(dir, `${refKey(r)}.none`), String(Date.now())); // no picture: tried again in a week
+        failsInRow++;
+        if (missing) writeFileSync(join(dir, `${refKey(r)}.none`), String(Date.now()));
       }
     }));
   }
@@ -107,7 +119,7 @@ export function loadImg(r: ImgRef, dir: string, webDir: string): Img | null {
       let img: Img | null = null;
       try {
         const made = JSON.parse(readFileSync(join(webDir, 'og', 'teams', 'teams.json'), 'utf8'));
-        if (made[r.id] && made[r.id] === r.logo) img = { w: 160, h: 160, px: gunzipSync(readFileSync(join(webDir, 'og', 'teams', `${r.id}.rgba.gz`))) };
+        if (made[r.id] && made[r.id] === r.logo) img = { w: 160, h: 160, px: gunzipSync(readFileSync(join(webDir, 'og', 'teams', `${r.id}.rgba.gz`)), { maxOutputLength: 160 * 160 * 4 }) };
       } catch { img = null; }
       teamCache.set(key, img && img.px.length === 160 * 160 * 4 ? img : null);
     }
@@ -116,4 +128,16 @@ export function loadImg(r: ImgRef, dir: string, webDir: string): Img | null {
   const f = join(dir, `${refKey(r)}.png`);
   if (!existsSync(f)) return null;
   return decodePng(readFileSync(f));
+}
+
+/** Drops cached pictures nobody has used for 60 days, so the data cache doesn't keep growing season over season. */
+export function pruneImgs(dir: string, used: Set<string>) {
+  if (!existsSync(dir)) return 0;
+  let gone = 0;
+  for (const f of readdirSync(dir)) {
+    const key = f.replace(/\.(png|none)$/, '');
+    if (used.has(key)) continue;
+    try { if (Date.now() - statSync(join(dir, f)).mtimeMs > 60 * 86400_000) { unlinkSync(join(dir, f)); gone++; } } catch { /* ignore */ }
+  }
+  return gone;
 }

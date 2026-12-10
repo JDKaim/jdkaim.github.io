@@ -708,5 +708,7 @@ td .down { color: var(--bad); font-weight: 700; }
 .gh-actions { display: inline-flex; gap: 8px; align-items: center; }
 .rc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .rc-link { display: grid; gap: inherit; color: inherit; text-decoration: none; }
-.sr-trade-meta { display: inline-flex; gap: 10px; align-items: center; }
+.sr-trade-meta { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sr-name { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sr-verdict > .sr-share-row { float: right; margin: 0 0 6px 12px; }
 .sr-share-row { display: flex; justify-content: flex-end; margin: -4px 0 8px; }

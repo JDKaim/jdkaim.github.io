@@ -80,7 +80,7 @@ function TradeCard({ t, s, through, slug }: { t: ReviewTrade; s: LeagueState; th
     <div class="card sr-trade">
       <div class="sr-trade-head">
         <b>Before week {t.week}{t.sides.length > 2 ? ` · ${t.sides.length} teams` : ''}</b>
-        <span class="muted small sr-trade-meta"><ShareButton slug={slug} />{early ? 'too soon to tell' : winner ? <>won by <b>{teams.get(winner.team)?.name}</b>, {pts(best - second)} pts</> : 'about even so far'}</span>
+        <span class="muted small sr-trade-meta"><span>{early ? 'too soon to tell' : winner ? <>won by <b>{teams.get(winner.team)?.name}</b>, {pts(best - second)} pts</> : 'about even so far'}</span><ShareButton slug={slug} /></span>
       </div>
       <div class="sr-sides" style={{ gridTemplateColumns: `repeat(${Math.min(3, t.sides.length)}, minmax(0, 1fr))` }}>
         {t.sides.map((x) => (
@@ -111,11 +111,11 @@ function PickupRow({ p, s, share }: { p: ReviewPickup; s: LeagueState; share?: b
     <div class="sr-row">
       <Shot p={p.player} />
       <div class="sr-who">
-        <b>{p.player.name}</b>
+        <span class="sr-name"><b>{p.player.name}</b>{share && <ShareButton slug={`pickup-${Math.abs(p.player.id)}-${p.team}`} />}</span>
         <span class="muted small">{p.player.pos} · {teams.get(p.team)?.name} · {p.kind} add, week {p.week}{p.droppedBy ? ` · dropped by ${teams.get(p.droppedBy)?.name}` : ''}</span>
         <span class="muted small">started {p.starts} of {p.weeks} weeks for {pts(p.pts)} pts{p.until ? ` · let go after week ${p.until}` : ''}</span>
       </div>
-      <div class="sr-end">{share && <ShareButton slug={`pickup-${Math.abs(p.player.id)}-${p.team}`} />}<Por v={p.por} big /><Grade g={gradeOf(p.por)} /></div>
+      <div class="sr-end"><Por v={p.por} big /><Grade g={gradeOf(p.por)} /></div>
     </div>
   );
 }
@@ -126,11 +126,11 @@ function DraftRow({ d, s, share, kind = 'steal' }: { d: ReviewDraftPick; s: Leag
     <div class="sr-row">
       <Shot p={d.player} />
       <div class="sr-who">
-        <b>{d.player.name}</b>
+        <span class="sr-name"><b>{d.player.name}</b>{share && <ShareButton slug={`${kind}-${Math.abs(d.player.id)}`} />}</span>
         <span class="muted small">pick {d.pick} (round {d.round}) by {teams.get(d.team)?.name}</span>
         <span class="small">drafted <b>{d.player.pos}{d.posPick}</b> → finished <b>{d.finish ? `${d.player.pos}${d.finish}` : '–'}</b><span class="muted"> · {pts(d.total)} pts{d.espnRank ? ` · ESPN preseason #${d.espnRank}` : ''}</span></span>
       </div>
-      <div class="sr-end">{share && <ShareButton slug={`${kind}-${Math.abs(d.player.id)}`} />}<Por v={d.vsSlot} big /><Grade g={gradeOf(d.vsSlot, 4)} /></div>
+      <div class="sr-end"><Por v={d.vsSlot} big /><Grade g={gradeOf(d.vsSlot, 4)} /></div>
     </div>
   );
 }
