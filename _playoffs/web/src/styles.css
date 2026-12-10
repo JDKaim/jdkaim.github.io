@@ -715,10 +715,10 @@ td .down { color: var(--bad); font-weight: 700; }
 .sr-share-row { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
 /* Start/sit week grid */
 .ss-grid-wrap { overflow-x: auto; }
-.ss-grid { display: grid; grid-template-columns: 70px repeat(var(--wk, 17), minmax(18px, 1fr)); gap: 4px; align-items: center; min-width: 360px; }
+.ss-grid { display: grid; grid-template-columns: 64px repeat(var(--wk, 17), minmax(18px, 1fr)); gap: 4px; align-items: center; }
 .ss-wk { text-align: center; }
-.ss-name { display: flex; gap: 6px; align-items: center; font-weight: 700; white-space: nowrap; }
-.ss-cell { height: 22px; border-radius: 5px; background: rgba(60, 207, 145, 0.06); }
+.ss-name { display: flex; gap: 6px; align-items: center; font-weight: 700; white-space: nowrap; overflow: hidden; position: sticky; left: 0; background: var(--card); z-index: 1; }
+.ss-cell { height: 22px; border-radius: 5px; background: rgba(60, 207, 145, 0.1); }
 .ss-cell.l1 { background: rgba(60, 207, 145, 0.16); }
 .ss-cell.l2 { background: rgba(60, 207, 145, 0.3); }
 .ss-cell.l3 { background: rgba(60, 207, 145, 0.48); }
@@ -729,3 +729,13 @@ td .down { color: var(--bad); font-weight: 700; }
 .ss-table td, .ss-table th { white-space: normal; }
 .ss-table .sr-team a { overflow-wrap: break-word; }
 @media (max-width: 480px) { .ss-table td, .ss-table th { padding-left: 6px; padding-right: 6px; } .ss-table .sr-team a { display: inline-block; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; } }
+
+.ss-legend { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -4px 0 10px; }
+.ss-legend .ss-cell { width: 16px; height: 16px; display: inline-block; border-radius: 4px; }
+.ss-legend .ss-cell.costly { margin-left: 10px; }
+.ss-lost { color: #ff7a7b; }
+.ss-cost { flex-direction: column; gap: 0; align-items: flex-end; }
+.sr-name { flex-wrap: nowrap; min-width: 0; }
+.sr-name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .sr-grade.sr-hide-sm, .sr-end .sr-hide-sm { display: none; } }
+@media (max-width: 480px) { .ss-grid { grid-template-columns: 46px repeat(var(--wk, 17), minmax(15px, 1fr)); gap: 3px; } .ss-name img, .ss-name .logo { display: none; } }

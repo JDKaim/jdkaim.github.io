@@ -46,18 +46,23 @@ export function buildStartSit(recaps: unknown[]): StartSit | null {
         t.byWeek.push([r.week, r1(pts), r1(best), opp == null ? -1 : pts > opp ? 1 : costly ? 2 : 0]);
       }
     }
-    for (const b of r.blunders ?? []) {
-      if (!b || b.left < 1) continue;
+    // Recaps come from our own cache or site, but check the shape anyway: a bad entry is skipped, not drawn as NaN.
+    const okP = (p: any) => p && Number.isInteger(p.id) && typeof p.name === 'string' && typeof p.pos === 'string' && Number.isFinite(p.points);
+    for (const b of Array.isArray(r.blunders) ? r.blunders : []) {
+      if (!b || !Number.isInteger(b.teamId) || !Number.isFinite(b.left) || b.left < 1 || !okP(b.benchStar) || !okP(b.benchedFor)) continue;
+      const bs = b.benchStar!, bf = b.benchedFor!;
       calls.push({
         week: r.week, teamId: b.teamId, left: r1(b.left), costly: !!b.costly,
-        benched: b.benchStar ? { id: b.benchStar.id, name: b.benchStar.name, pos: b.benchStar.pos, pro: b.benchStar.proTeam ?? '', points: r1(b.benchStar.points) } : null,
-        started: b.benchedFor ? { id: b.benchedFor.id, name: b.benchedFor.name, pos: b.benchedFor.pos, points: r1(b.benchedFor.points) } : null,
+        benched: { id: bs.id, name: bs.name, pos: bs.pos, pro: typeof bs.proTeam === 'string' ? bs.proTeam : '', points: r1(bs.points) },
+        started: { id: bf.id, name: bf.name, pos: bf.pos, points: r1(bf.points) },
       });
     }
   }
   if (!teams.size) return null;
-  const list = [...teams.values()].map((t) => ({ ...t, points: r1(t.points), optimal: r1(t.optimal), pct: t.optimal > 0 ? Math.round((t.points / t.optimal) * 1000) / 1000 : 0 }));
-  list.sort((a, b) => b.pct - a.pct);
-  calls.sort((a, b) => Number(b.costly) - Number(a.costly) || b.left - a.left);
+  const raw = [...teams.values()].map((t) => ({ t, e: t.optimal > 0 ? t.points / t.optimal : 0 }));
+  raw.sort((a, b) => b.e - a.e || (a.t.optimal - a.t.points) - (b.t.optimal - b.t.points));
+  const list = raw.map(({ t, e }) => ({ ...t, points: r1(t.points), optimal: r1(t.optimal), pct: Math.round(e * 1000) / 1000 }));
+  const swap = (c: StartSitCall) => (c.benched?.points ?? 0) - (c.started?.points ?? 0);
+  calls.sort((a, b) => swap(b) - swap(a) || b.left - a.left);
   return { through, teams: list, calls: calls.slice(0, 12) };
 }

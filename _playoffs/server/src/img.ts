@@ -1,7 +1,7 @@
 // Pictures for the share cards, without an image library: a small PNG decoder for ESPN's headshots and NFL logos
 // (fetched once from ESPN's image CDN and kept in the data cache), and the team logos pre-rendered by
 // scripts/team-logos.mjs.
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync, inflateSync } from 'node:zlib';
 
@@ -99,7 +99,8 @@ export async function prefetch(refs: ImgRef[], dir: string) {
         }
         const b = Buffer.concat(parts);
         if (!decodePng(b)) { missing = true; throw new Error('not a usable PNG'); }
-        writeFileSync(f, b);
+        writeFileSync(`${f}.tmp`, b);
+        renameSync(`${f}.tmp`, f);
         got++; failsInRow = 0;
       } catch {
         failsInRow++;

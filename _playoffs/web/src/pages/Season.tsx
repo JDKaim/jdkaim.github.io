@@ -44,12 +44,13 @@ const NICK: Record<string, string> = {
 
 function Shot({ p }: { p: ReviewPlayer }) {
   const [broken, setBroken] = useState(false);
-  const dst = p.pos === 'D/ST' ? NICK[p.name.replace(/\s*D\/ST$/, '')] : undefined;
+  const nick = String(p.name ?? '').replace(/\s*D\/ST$/, '');
+  const dst = p.pos === 'D/ST' && Object.hasOwn(NICK, nick) ? NICK[nick] : undefined;
   const src = dst ? `https://a.espncdn.com/i/teamlogos/nfl/500/${dst}.png` : p.id > 0 ? `https://a.espncdn.com/i/headshots/nfl/players/full/${p.id}.png` : '';
   return (
     <span class={`sr-shot${dst ? ' dst' : ''}`}>
       {src && !broken ? <img src={src} width={40} height={40} alt="" loading="lazy" onError={() => setBroken(true)} />
-        : <span>{p.pos === 'D/ST' ? 'DST' : p.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}</span>}
+        : <span>{p.pos === 'D/ST' ? 'DST' : String(p.name ?? '').split(' ').map((w) => w[0]).join('').slice(0, 2)}</span>}
     </span>
   );
 }
@@ -234,6 +235,10 @@ function Calculator({ r, s, init }: { r: SeasonReview; s: LeagueState; init: str
   );
 }
 
+/** A team's short label: its ESPN abbreviation, or its initials when the abbreviation is only symbols or emoji. */
+const shortName = (t?: { abbrev?: string; name?: string }) =>
+  /[A-Za-z0-9]/.test(t?.abbrev ?? '') ? t!.abbrev! : (t?.name ?? '?').split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 4).toUpperCase();
+
 function StartSitTab({ s }: { s: LeagueState }) {
   const [d, setD] = useState<StartSit | null | undefined>(undefined);
   useEffect(() => {
@@ -261,32 +266,37 @@ function StartSitTab({ s }: { s: LeagueState }) {
                   <td class="num sr-hide-sm">{pts(t.optimal - t.points)}</td>
                   <td class="num sr-hide-sm">{t.perfect}</td>
                   <td class="num">{t.costly ? <span class="sr-por down">{t.costly}</span> : '0'}</td>
-                  <td class="num"><Grade g={curved(k, d.teams.length)} /></td>
+                  <td class="num"><Grade g={curved(d.teams.findIndex((x) => x.pct === t.pct), d.teams.length)} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </Section>
-      <Section title="Week by week" sub="Brighter green is closer to the best lineup (the brightest is a perfect week); faint is far off. A red outline is a loss the best lineup would have won.">
+      <Section title="Week by week" sub="Each square is one week: brighter green is closer to the best lineup. Tap or hover a square for the numbers.">
+        <div class="ss-legend small muted" aria-hidden="true">
+          <span>under 80%</span>{[0, 1, 2, 3, 4, 5].map((l) => <span key={l} class={`ss-cell l${l}`} />)}<span>perfect</span>
+          <span class="ss-cell l3 costly" /><span>lost, but the best lineup would have won</span>
+        </div>
         <div class="card ss-grid-wrap">
           <div class="ss-grid" style={{ '--wk': String(weeks.length) } as any}>
             <span />{weeks.map((w) => <span key={w} class="ss-wk muted small">{w}</span>)}
             {d.teams.map((t) => [
-              <span key={`n${t.team}`} class="ss-name small"><TeamLogo team={teams.get(t.team)} size={18} />{teams.get(t.team)?.abbrev}</span>,
+              <span key={`n${t.team}`} class="ss-name small"><TeamLogo team={teams.get(t.team)} size={18} />{shortName(teams.get(t.team))}</span>,
               ...weeks.map((w) => {
                 const x = t.byWeek.find((b) => b[0] === w);
                 if (!x) return <span key={`${t.team}-${w}`} class="ss-cell empty" />;
                 const e = x[2] > 0 ? x[1] / x[2] : 1;
                 const lv = e >= 0.995 ? 5 : e >= 0.95 ? 4 : e >= 0.9 ? 3 : e >= 0.85 ? 2 : e >= 0.8 ? 1 : 0;
-                return <span key={`${t.team}-${w}`} class={`ss-cell l${lv}${x[3] === 2 ? ' costly' : ''}`} title={`Week ${w}: ${pts(x[1])} of ${pts(x[2])} possible (${pct(e)})${x[3] === 2 ? ', the best lineup would have won' : ''}`} />;
+                const label = `${shortName(teams.get(t.team))} week ${w}: ${pts(x[1])} of ${pts(x[2])} possible (${pct(e)})${x[3] === 2 ? ', the best lineup would have won' : ''}`;
+                return <span key={`${t.team}-${w}`} class={`ss-cell l${lv}${x[3] === 2 ? ' costly' : ''}`} role="img" aria-label={label} title={`Week ${w}: ${pts(x[1])} of ${pts(x[2])} possible (${pct(e)})${x[3] === 2 ? ', the best lineup would have won' : ''}`} />;
               }),
             ])}
           </div>
         </div>
       </Section>
       {d.calls.length > 0 && (
-        <Section title="Costliest calls" sub="The bench player who would have helped most, and who started instead.">
+        <Section title="Costliest calls" sub="The bench player who would have helped most, who started instead, and how many points the swap would have added.">
           <div class="card">
             {d.calls.map((c, k) => (
               <div key={k} class="sr-row">
@@ -294,8 +304,9 @@ function StartSitTab({ s }: { s: LeagueState }) {
                 <div class="sr-who">
                   <span class="sr-name"><b>{c.benched?.name ?? 'Bench'}</b>{k === 0 && <ShareButton slug="startsit-worst" />}</span>
                   <span class="muted small">Week {c.week} · {teams.get(c.teamId)?.name} · {pts(c.benched?.points ?? 0)} on the bench{c.started ? `, ${c.started.name} started for ${pts(c.started.points)}` : ''}</span>
+                  <span class="small"><span class="muted">{pts(c.left)} pts left on the bench that week</span>{c.costly && <b class="ss-lost"> · cost the game</b>}</span>
                 </div>
-                <div class="sr-end">{c.costly && <span class="sr-grade g-f sr-hide-sm" title="The best lineup would have won">cost the game</span>}<span class="sr-por down big">−{pts(c.left)}</span></div>
+                <div class="sr-end ss-cost"><span class="sr-por down big">−{pts(Math.max(0, (c.benched?.points ?? 0) - (c.started?.points ?? 0)))}</span><span class="muted small">swap</span></div>
               </div>
             ))}
           </div>

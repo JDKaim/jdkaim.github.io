@@ -3,7 +3,7 @@
 // and team logos (img.ts). Each page sends people on to the right view of the app.
 import type { StartSit } from './startsit.js';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Canvas, H, W, circle, hex, load, picture, png, type RGB } from './og.js';
 import { loadImg, prefetch, pruneImgs, refKey, type ImgRef } from './img.js';
@@ -349,8 +349,8 @@ export function buildShares({ s, review, startSit, recaps, history, plays }: Sha
     out.push({
       slug: 'startsit', route: '#/season/startsit', title: 'Start/sit accuracy', desc: `${name(s, t[0].team)} set the best lineups (${pct1(t[0].pct)}); ${name(s, t[n - 1].team)} the worst (${pct1(t[n - 1].pct)}).`,
       card: {
-        layout: 'rows', kicker: `Start/sit accuracy  ·  weeks 1-${startSit.through}  ·  points vs best possible lineup`, foot: `${site}  ·  every week's lineup, graded`,
-        rows: pick.map((x) => ({ label: name(s, x.team), value: pct1(x.pct), color: x.pct >= t[Math.floor(n / 2)].pct ? GOOD : BAD, icon: teamIcon(s, x.team),
+        layout: 'rows', kicker: `Start/sit accuracy  ·  weeks 1-${startSit.through}  ·  points vs best possible lineup`, foot: `${site}  ·  points vs the best lineup, every week`,
+        rows: pick.map((x) => ({ label: `${t.indexOf(x) + 1}. ${name(s, x.team)}`, grade: curved(t.findIndex((y) => y.pct === x.pct), n), value: pct1(x.pct), color: x.pct >= t[Math.floor(n / 2)].pct ? GOOD : BAD, icon: teamIcon(s, x.team),
           sub: `${(x.optimal - x.points).toFixed(1)} pts left on the bench${x.costly ? `  ·  ${x.costly} loss${x.costly > 1 ? 'es' : ''} from lineup calls` : ''}` })),
       },
     });
@@ -362,7 +362,7 @@ export function buildShares({ s, review, startSit, recaps, history, plays }: Sha
       slug: 'startsit-worst', route: '#/season/startsit', title: `Costliest call: ${name(s, call.teamId)} benched ${b.name}`,
       desc: `Week ${call.week}: ${b.name} scored ${b.points.toFixed(1)} on the bench; ${st.name} scored ${st.points.toFixed(1)} in the lineup.${call.costly ? ' The right lineup would have won.' : ''}`,
       card: {
-        layout: 'player', kicker: `Costliest start/sit call  ·  week ${call.week}`, foot: `${site}  ·  every week's lineup, graded`,
+        layout: 'player', kicker: `Costliest start/sit call  ·  week ${call.week}`, foot: `${site}  ·  points vs the best lineup, every week`,
         head: head({ id: b.id, pos: b.pos, pro: b.pro }), badge: teamIcon(s, call.teamId), name: b.name,
         line: `benched by ${name(s, call.teamId)} for ${st.name}`,
         stats: [{ label: 'on the bench', value: b.points.toFixed(1), color: GOOD }, { label: `${st.name.split(' ').slice(-1)[0]} started`, value: st.points.toFixed(1), color: BAD }, { label: 'team pts left', value: call.left.toFixed(1), color: GOLD }],
@@ -489,9 +489,10 @@ export async function writeShares(shares: Share[], outDir: string, cacheDir: str
     const h = createHash('sha1').update(`${CARD_V}:${JSON.stringify(sh.card)}:${have.join(',')}`).digest('hex').slice(0, 10);
     const img = `${sh.slug}-${h}.png`;
     const cached = join(cacheDir, 'cards', img);
-    if (existsSync(cached) && readFileSync(cached).readUInt32BE(0) !== 0x89504e47) rmSync(cached, { force: true });
+    const prev = existsSync(cached) ? readFileSync(cached) : null;
+    if (prev && (prev.length < 8 || prev.readUInt32BE(0) !== 0x89504e47)) rmSync(cached, { force: true });
     if (!existsSync(cached)) {
-      try { writeFileSync(cached, renderCard(sh.card, webDir, imgDir)); drawn++; } catch (e) { console.warn(`share card ${sh.slug} not drawn:`, (e as Error).message); continue; }
+      try { writeFileSync(`${cached}.tmp`, renderCard(sh.card, webDir, imgDir)); renameSync(`${cached}.tmp`, cached); drawn++; } catch (e) { console.warn(`share card ${sh.slug} not drawn:`, (e as Error).message); continue; }
     }
     copyFileSync(cached, join(outDir, 'data', 'share', img));
     const url = `${base}/s/${sh.slug}.html`;
