@@ -43,7 +43,7 @@ export function buildOutlooks(weeks: WeekPlan[], csp: number): PlayerOutlook[] {
         starter: !!p.starter, status: p.status ?? null,
         state: !hasGame ? 'bye' : live ? ((p.frac ?? 0) <= 0 ? 'final' : 'live') : 'pre',
         pPlay: r3(p.pAvail), sofar: r1(p.base), proj: r1(p.proj ?? p.base + p.rest), espn: p.espn != null ? r1(p.espn) : null,
-        adj: p.adj ? { line: r3(p.adj.line), form: r3(p.adj.form), usage: r3(p.adj.usage) } : null, left: r3(p.frac ?? 1),
+        adj: p.adj ? { line: r3(p.adj.line), form: r3(p.adj.form), usage: r3(p.adj.usage), script: r3(p.adj.script ?? 1) } : null, left: r3(p.frac ?? 1),
         mean: r1(sum / n), pct: [at(0.1), at(0.25), at(0.5), at(0.75), at(0.9)],
         hist: { lo, p: hist.map((c) => r3(c / hs)) }, over,
       });

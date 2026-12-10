@@ -31,7 +31,7 @@ export interface SimPlayer {
   frac?: number;
   /** ESPN's own projection, and the factors behind ours (betting line, recent form, live usage). */
   espn?: number;
-  adj?: { line: number; form: number; usage: number };
+  adj?: { line: number; form: number; usage: number; script?: number };
   status?: string;
   starter?: boolean;
   opp?: string;

@@ -42,6 +42,25 @@ export function usageFactor(pos: string, projStats: any, actStats: any, frac: nu
   return Math.min(1.5, Math.max(0.6, Math.pow(ratio, Math.min(0.7, played))));
 }
 
+/**
+ * Live game script: the score and time left change how a team plays the rest of the game. A team ahead runs the ball
+ * and burns clock; a team behind throws on almost every down. Pressure is the margin relative to what's still
+ * catchable (about a touchdown plus 4 points per remaining quarter), capped at +-2. Passing positions (QB, WR, TE) on
+ * a trailing team get up to +35% of their remaining projection, on a leading team down to -30%; RBs move the other
+ * way by about half as much. With a lead of 21+ in the last ~quarter there's a real chance the starters sit, so a
+ * leading team's QB keeps 70% of what's left (skill players 85%). These are standard NFL tendencies, not fitted to
+ * our own data (there's no play-by-play history to fit them on), so they're kept deliberately moderate.
+ */
+export function scriptFactor(pos: string, margin: number, frac: number): number {
+  if (frac <= 0 || frac >= 1) return 1;
+  const pressure = Math.max(-2, Math.min(2, margin / (7 + 28 * frac)));
+  let f = 1;
+  if (pos === 'QB' || pos === 'WR' || pos === 'TE') f = Math.min(1.35, Math.max(0.7, 1 - 0.25 * pressure));
+  else if (pos === 'RB') f = Math.min(1.15, Math.max(0.85, 1 + 0.1 * pressure));
+  if (margin >= 21 && frac <= 0.3 && ['QB', 'RB', 'WR', 'TE'].includes(pos)) f *= pos === 'QB' ? 0.7 : 0.85;
+  return f;
+}
+
 export interface PlanOptions {
   sp: number;
   /** The scoring period currently in progress (or about to start). */
@@ -114,22 +133,27 @@ export function buildWeekPlan(o: PlanOptions): WeekPlan {
 
       let base = 0, rest = proj, frac = 1, pAvail = game ? availability(p.injuryStatus, weeksAhead) : 0;
       let started = false;
-      let usage = 1;
+      let usage = 1, script = 1;
       if (!o.fixedLineups && sp === csp && game) {
         const line = playerLine(e, sp, ctx);
         if (line.game.state === 'live' || line.game.state === 'final') {
           started = true;
           base = line.points;
           frac = line.game.fracRemaining;
-          if (line.game.state === 'live') usage = usageFactor(pos, statFor(p, 1, sp)?.stats, statFor(p, 0, sp)?.stats, frac);
-          rest = frac * proj * usage;
+          if (line.game.state === 'live') {
+            usage = usageFactor(pos, statFor(p, 1, sp)?.stats, statFor(p, 0, sp)?.stats, frac);
+            const sc = ctx.live.get(game.id)?.scores;
+            const own = sc?.get(p.proTeamId), opp = oppId != null ? sc?.get(oppId) : undefined;
+            if (own != null && opp != null) script = scriptFactor(pos, own - opp, frac);
+          }
+          rest = frac * proj * usage * script;
           pAvail = 1;
         }
       }
       if (o.fixedLineups) pAvail = 1;
       const i = players.length;
-      players.push({ id: p.id, pos, name: p.fullName, team: teamId, nfl: pt?.abbrev ?? 'FA', base, rest, scale: rest > 0 ? Math.sqrt(Math.max(proj, 1)) * k * Math.sqrt(frac) : 0, pAvail,
-        proj, frac, espn: weekProj ?? undefined, adj: { line: lineF, form, usage }, status: p.injuryStatus ?? undefined, starter: isStarter, opp: oppId != null ? ctx.pro.get(oppId)?.abbrev : undefined });
+      players.push({ id: p.id, pos, name: p.fullName, team: teamId, nfl: pt?.abbrev ?? 'FA', base, rest, scale: rest > 0 ? Math.sqrt(Math.max(proj * usage * script, 1)) * k * Math.sqrt(frac) : 0, pAvail,
+        proj, frac, espn: weekProj ?? undefined, adj: { line: lineF, form, usage, script }, status: p.injuryStatus ?? undefined, starter: isStarter, opp: oppId != null ? ctx.pro.get(oppId)?.abbrev : undefined });
       meta.push({ team: teamId, nflGame: game?.id ?? null, proTeam: p.proTeamId });
 
       if (o.fixedLineups) {

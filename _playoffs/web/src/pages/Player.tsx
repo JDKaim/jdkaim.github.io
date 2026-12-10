@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { dataUrl, pct, pts, teamMap, type LeagueState, type PlayerOutlook } from '../lib';
+import { dataUrl, kickoff, pct, pts, teamMap, type LeagueState, type PlayerOutlook } from '../lib';
 import { Empty, Headshot, Section, TeamLogo } from '../components';
 
 /** Outlook files are per scoring period; each is fetched once per data update. */
@@ -54,6 +54,7 @@ export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; s
   if (!o) return loaded ? <Empty>This player isn't on a roster in the league right now.</Empty> : <div class="loading"><div class="spinner" />Loading the player…</div>;
 
   const team = teams.get(o.teamId);
+  const g = sp === first ? s.nflGames?.find((x) => x.home === o.nfl || x.away === o.nfl) : undefined;
   const live = o.state === 'live';
   const line = { id: o.id, name: o.name, pos: o.pos as any, headshot: headshotUrl(o), teamLogo: nflLogo(o.nfl) } as any;
   const impact = sp === first ? s.sim.players?.find((p) => p.playerId === o.id) : undefined;
@@ -65,6 +66,14 @@ export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; s
         <div class="pl-hero-info">
           <h1 class="pl-name">{o.name}{o.status && o.status !== 'ACTIVE' && <span class="inj" title={o.status.replace('_', ' ')}>{o.status.replace('_', ' ').toLowerCase()}</span>}</h1>
           <div class="muted">{o.pos} · {o.nfl}{o.opp ? ` vs ${o.opp}` : ''}</div>
+          {g && (
+            <a class="pl-game" href={`#/nfl/${g.id}`}>
+              {g.state === 'pre' ? <>Kickoff {kickoff(g.kickoff)}</> : <>
+                {g.state === 'live' && <span class="pill live sm"><span class="dot" />Live</span>}
+                <b>{g.away} {g.awayScore ?? 0} – {g.home} {g.homeScore ?? 0}</b><span class="muted small">{g.detail}</span>
+              </>}
+            </a>
+          )}
           <a class="pl-team" href={`#/team/${o.teamId}`}><TeamLogo team={team} size={24} /><span>{team?.name ?? '?'}</span><span class="muted small">· {o.starter ? 'starting' : 'on the bench'}</span></a>
         </div>
       </div>
@@ -219,6 +228,10 @@ function Why({ o, live }: { o: PlayerOutlook; live: boolean }) {
   if (Math.abs(a.line - 1) >= 0.01) items.push(`${pc(a.line)} for the betting line: Vegas expects ${o.pos === 'D/ST' ? `${o.opp ?? 'the opponent'} to score ${a.line > 1 ? 'less' : 'more'}` : `${o.nfl} to score ${a.line > 1 ? 'more' : 'less'}`} than an average team.`);
   if (Math.abs(a.form - 1) >= 0.01) items.push(`${pc(a.form)} for recent form against this opponent (last four games, and how ${o.opp ?? 'the opponent'} has defended ${o.pos === 'D/ST' ? 'opposing offenses' : `${o.pos}s`}).`);
   if (live && Math.abs(a.usage - 1) >= 0.01) items.push(`${pc(a.usage)} for the rest of the game because he's getting ${a.usage > 1 ? 'more' : 'less'} work than projected so far (${o.pos === 'QB' ? 'pass attempts and carries' : 'carries and targets'}).`);
+  const sc = a.script ?? 1;
+  if (live && Math.abs(sc - 1) >= 0.01) items.push(`${pc(sc)} for the rest of the game because of the score: ${sc < 1
+    ? (o.pos === 'RB' ? `${o.nfl} is behind and will lean on the pass` : `${o.nfl} is ahead and will lean on the run${sc <= 0.75 ? ', and with a big lead the starters may sit' : ''}`)
+    : (o.pos === 'RB' ? `${o.nfl} is ahead and will run to burn clock` : `${o.nfl} is behind and has to throw`)}.`);
   if (live) items.push(`${pts(o.sofar)} points banked, with about ${Math.round(o.left * 100)}% of his game left.`);
   if (!items.length) items.push('No adjustment this week: our number matches ESPN\'s.');
   return (

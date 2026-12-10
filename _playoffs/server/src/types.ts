@@ -257,7 +257,7 @@ export interface PlayerOutlook {
   /** ESPN's own projection (null if ESPN hasn't posted one). */
   espn: number | null;
   /** The factors behind ours: betting line, recent form, live usage (1 = no change). */
-  adj: { line: number; form: number; usage: number } | null;
+  adj: { line: number; form: number; usage: number; script?: number } | null;
   /** Share of his NFL game still to play. */
   left: number;
   /** Simulated points if he plays: mean, 10th/25th/50th/75th/90th percentiles, and one-point bins from lo. */
