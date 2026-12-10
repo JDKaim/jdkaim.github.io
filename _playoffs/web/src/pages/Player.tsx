@@ -1,0 +1,226 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { dataUrl, pct, pts, teamMap, type LeagueState, type PlayerOutlook } from '../lib';
+import { Empty, Headshot, Section, TeamLogo } from '../components';
+
+/** Outlook files are per scoring period; each is fetched once per data update. */
+const cache = new Map<string, Promise<PlayerOutlook[]>>();
+function loadWeek(sp: number, v: number): Promise<PlayerOutlook[]> {
+  const key = `${sp}:${v}`;
+  if (!cache.has(key)) {
+    cache.set(key, fetch(dataUrl(`players-${sp}.json`, v)).then((r) => (r.ok ? r.json() : [])).catch(() => {
+      cache.delete(key);
+      return [];
+    }));
+  }
+  return cache.get(key)!;
+}
+
+const headshotUrl = (o: PlayerOutlook) => o.pos === 'D/ST'
+  ? `https://a.espncdn.com/i/teamlogos/nfl/500/${o.nfl.toLowerCase()}.png`
+  : `https://a.espncdn.com/i/headshots/nfl/players/full/${o.id}.png`;
+const nflLogo = (abbrev: string) => (abbrev && abbrev !== 'FA' ? `https://a.espncdn.com/i/teamlogos/nfl/500/${abbrev.toLowerCase()}.png` : '');
+
+/** Chance of at least x points if he plays (from the published over[] table). */
+function over(o: PlayerOutlook, x: number): number {
+  const k = Math.ceil(x) - o.hist.lo;
+  if (k <= 0) return 1;
+  if (k >= o.over.length) return 0;
+  return o.over[k];
+}
+
+export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; sp?: number }) {
+  const teams = teamMap(s);
+  const first = s.currentScoringPeriod;
+  const weeks = useMemo(() => {
+    // Only the week in progress is published for now (later weeks can be added by listing them here).
+    return [first];
+  }, [first]);
+  const [rows, setRows] = useState<Record<number, PlayerOutlook | null>>({});
+  useEffect(() => {
+    let alive = true;
+    Promise.all(weeks.map((sp) => loadWeek(sp, s.updatedAt))).then((all) => {
+      if (!alive) return;
+      const r: Record<number, PlayerOutlook | null> = {};
+      weeks.forEach((sp, k) => { r[sp] = all[k].find((p) => p.id === id) ?? null; });
+      setRows(r);
+    });
+    return () => { alive = false; };
+  }, [id, s.updatedAt, weeks.join()]);
+
+  const have = weeks.filter((sp) => rows[sp]);
+  const sp = spArg && rows[spArg] ? spArg : have[0];
+  const o = sp != null ? rows[sp] : null;
+  const loaded = weeks.every((w) => w in rows);
+  if (!o) return loaded ? <Empty>This player isn't on a roster in the league right now.</Empty> : <div class="loading"><div class="spinner" />Loading the player…</div>;
+
+  const team = teams.get(o.teamId);
+  const live = o.state === 'live';
+  const line = { id: o.id, name: o.name, pos: o.pos as any, headshot: headshotUrl(o), teamLogo: nflLogo(o.nfl) } as any;
+  const impact = sp === first ? s.sim.players?.find((p) => p.playerId === o.id) : undefined;
+
+  return (
+    <>
+      <div class="pl-hero card">
+        <Headshot p={line} size={96} />
+        <div class="pl-hero-info">
+          <h1 class="pl-name">{o.name}{o.status && o.status !== 'ACTIVE' && <span class="inj" title={o.status.replace('_', ' ')}>{o.status.replace('_', ' ').toLowerCase()}</span>}</h1>
+          <div class="muted">{o.pos} · {o.nfl}{o.opp ? ` vs ${o.opp}` : ''}</div>
+          <a class="pl-team" href={`#/team/${o.teamId}`}><TeamLogo team={team} size={24} /><span>{team?.name ?? '?'}</span><span class="muted small">· {o.starter ? 'starting' : 'on the bench'}</span></a>
+        </div>
+      </div>
+
+      {have.length > 1 && (
+        <div class="tabs">
+          {have.map((w) => <button key={w} class={w === sp ? 'active' : ''} onClick={() => { location.hash = `#/player/${id}/${w}`; }}>{`Week ${w}`}{w === first ? ' (now)' : ''}</button>)}
+        </div>
+      )}
+
+      {o.state === 'bye' ? (
+        <Section title={`Week ${sp}`}><Empty>No NFL game for {o.nfl} this week, so no points.</Empty></Section>
+      ) : (
+        <Outlook o={o} live={live} />
+      )}
+
+      {impact && impact.effects.length > 0 && (
+        <Section title="Why he matters this week" sub="How a big week from him (beating his projection) vs a miss moves each team's chances, weighted by how often he's in a lineup.">
+          <div class="card">
+            {impact.effects.slice().sort((a, b) => Math.abs(b.odds) + Math.abs(b.win ?? 0) - Math.abs(a.odds) - Math.abs(a.win ?? 0)).slice(0, 8).map((e) => (
+              <div class="pl-effect" key={e.teamId}>
+                <a href={`#/team/${e.teamId}`} class="pl-effect-team"><TeamLogo team={teams.get(e.teamId)} size={22} /><span>{teams.get(e.teamId)?.name}</span></a>
+                {e.win != null && Math.abs(e.win) >= 0.005 && <span class={e.win >= 0 ? 'up' : 'down'}>{signed(e.win)} to win this week</span>}
+                {Math.abs(e.odds) >= 0.005 && <span class={e.odds >= 0 ? 'up' : 'down'}>{signed(e.odds)} {e.kind === 'title' ? 'title odds' : 'to avoid the Toilet Bowl'}</span>}
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+    </>
+  );
+}
+
+const signed = (x: number) => `${x >= 0 ? '+' : '−'}${Math.round(Math.abs(x) * 100)}%`;
+
+function Outlook({ o, live }: { o: PlayerOutlook; live: boolean }) {
+  const defaultX = Math.max(5, Math.round(o.proj / 5) * 5);
+  const [x, setX] = useState(defaultX);
+  useEffect(() => setX(defaultX), [o.id, o.sp]);
+  const final = o.state === 'final';
+  const plays = o.pPlay;
+  const maybe = plays < 0.995;
+  const thresholds = [5, 10, 15, 20, 25, 30, 35, 40].filter((t) => t <= o.hist.lo + o.over.length + 5);
+  const max = o.hist.lo + o.hist.p.length;
+
+  if (final) {
+    return (
+      <Section title="Final">
+        <div class="card pl-tiles"><div><span class="stat">{pts(o.sofar)}</span><span class="muted small">points (projected {pts(o.proj)})</span></div></div>
+      </Section>
+    );
+  }
+  return (
+    <>
+      <Section title={live ? 'Rest of the game' : 'Outlook'} sub={live
+        ? `He has ${pts(o.sofar)} so far with about ${Math.round(o.left * 100)}% of his game left. The simulation keeps those points and simulates only the rest.`
+        : 'From the same simulation as the odds: our projection, how boom-or-bust his position and he have been this season, and his injury status.'}>
+        <div class="card pl-tiles">
+          <div><span class="stat">{pts(live ? o.mean : o.proj)}</span><span class="muted small">{live ? 'expected final' : 'our projection'}{maybe ? ' if he plays' : ''}</span></div>
+          {o.espn != null && <div><span class="stat muted-stat">{pts(o.espn)}</span><span class="muted small">ESPN's projection</span></div>}
+          <div><span class="stat">{pts(o.pct[2])}</span><span class="muted small">median</span></div>
+          <div><span class="stat">{pts(o.pct[0])}–{pts(o.pct[4])}</span><span class="muted small">likely range (80% of runs)</span></div>
+          {live ? <div><span class="stat">{pts(o.sofar)}</span><span class="muted small">so far</span></div>
+            : <div><span class="stat">{pct(plays)}</span><span class="muted small">chance he plays</span></div>}
+        </div>
+      </Section>
+
+      <Why o={o} live={live} />
+
+      <Section title="How many points?" sub={maybe ? `Chances if he plays. He plays in about ${pct(plays)} of simulations; otherwise he scores 0.` : undefined}>
+        <div class="card">
+          <Dist o={o} x={x} />
+          <div class="pl-slider">
+            <label for="pl-x">Chance of at least <b>{x}</b> points</label>
+            <input id="pl-x" type="range" min={Math.max(0, Math.floor(o.hist.lo))} max={Math.max(defaultX + 5, max)} step={1} value={x} onInput={(e) => setX(Number((e.target as HTMLInputElement).value))} />
+            <b class="pl-slider-val">{pct(over(o, x))}</b>
+          </div>
+          <div class="pl-thresholds">
+            {thresholds.map((t) => (
+              <button key={t} class={t === x ? 'active' : ''} onClick={() => setX(t)}>
+                <span class="muted small">{t}+ pts</span><b>{pct(over(o, t))}</b>
+              </button>
+            ))}
+          </div>
+        </div>
+      </Section>
+    </>
+  );
+}
+
+/** Distribution of simulated points: one bar per point, bars at or above the chosen threshold highlighted. */
+function Dist({ o, x }: { o: PlayerOutlook; x: number }) {
+  const [hover, setHover] = useState<number | null>(null);
+  // Drawn at the container's real width so labels stay readable on phones.
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(640);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(Math.max(260, Math.round(el.clientWidth))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = W < 500 ? 170 : 210, padL = 8, padR = 8, padB = 24, padT = 10;
+  const bins = o.hist.p;
+  const n = bins.length;
+  const top = Math.max(...bins, 0.001);
+  const bw = (W - padL - padR) / n;
+  const X = (v: number) => padL + (v - o.hist.lo) * bw;
+  const Y = (p: number) => padT + (H - padT - padB) * (1 - p / top);
+  const step = n * 28 > W ? 10 : 5;
+  const ticks: number[] = [];
+  for (let t = Math.ceil(o.hist.lo / step) * step; t <= o.hist.lo + n; t += step) ticks.push(t);
+  const hb = hover != null ? bins[hover] : null;
+  return (
+    <div class="pl-dist" ref={box}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Distribution of ${o.name}'s simulated points`} onMouseLeave={() => setHover(null)}>
+        {bins.map((p, k) => {
+          const v = o.hist.lo + k;
+          const on = v >= x;
+          return (
+            <g key={k} onMouseEnter={() => setHover(k)} onClick={() => setHover(k)}>
+              <rect x={X(v)} y={padT} width={bw} height={H - padT - padB} fill="transparent" />
+              <rect x={X(v) + 1} y={Y(p)} width={Math.max(1, bw - 2)} height={Math.max(0, H - padB - Y(p))} rx={Math.min(3, bw / 3)}
+                fill={on ? 'var(--accent)' : '#3a4a63'} opacity={hover == null || hover === k ? 1 : 0.75} />
+            </g>
+          );
+        })}
+        <line x1={X(o.mean)} x2={X(o.mean)} y1={padT} y2={H - padB} stroke="var(--text-2)" stroke-dasharray="4 4" stroke-width={1.5} />
+        <text x={X(o.mean) + 4} y={padT + 10} class="pl-axis">avg {pts(o.mean)}</text>
+        <line x1={padL} x2={W - padR} y1={H - padB} y2={H - padB} stroke="var(--line)" />
+        {ticks.map((t) => <text key={t} x={X(t)} y={H - 6} text-anchor="middle" class="pl-axis">{t}</text>)}
+      </svg>
+      <div class="muted small pl-dist-note">
+        {hover != null && hb != null
+          ? <><b>{o.hist.lo + hover}–{o.hist.lo + hover + 1} points</b>: {pct(hb, 1)} of runs{hover === n - 1 ? ' (or more)' : ''}</>
+          : <>Each bar is one point of fantasy scoring; blue bars are {x}+ points. Tap or hover a bar for its share of runs.</>}
+      </div>
+    </div>
+  );
+}
+
+/** Plain-language reasons our projection differs from ESPN's. */
+function Why({ o, live }: { o: PlayerOutlook; live: boolean }) {
+  const a = o.adj;
+  if (!a || o.espn == null) return null;
+  const pc = (f: number) => `${f >= 1 ? '+' : '\u2212'}${Math.round(Math.abs(f - 1) * 100)}%`;
+  const items: string[] = [];
+  if (Math.abs(a.line - 1) >= 0.01) items.push(`${pc(a.line)} for the betting line: Vegas expects ${o.pos === 'D/ST' ? `${o.opp ?? 'the opponent'} to score ${a.line > 1 ? 'less' : 'more'}` : `${o.nfl} to score ${a.line > 1 ? 'more' : 'less'}`} than an average team.`);
+  if (Math.abs(a.form - 1) >= 0.01) items.push(`${pc(a.form)} for recent form against this opponent (last four games, and how ${o.opp ?? 'the opponent'} has defended ${o.pos === 'D/ST' ? 'opposing offenses' : `${o.pos}s`}).`);
+  if (live && Math.abs(a.usage - 1) >= 0.01) items.push(`${pc(a.usage)} for the rest of the game because he's getting ${a.usage > 1 ? 'more' : 'less'} work than projected so far (${o.pos === 'QB' ? 'pass attempts and carries' : 'carries and targets'}).`);
+  if (live) items.push(`${pts(o.sofar)} points banked, with about ${Math.round(o.left * 100)}% of his game left.`);
+  if (!items.length) items.push('No adjustment this week: our number matches ESPN\'s.');
+  return (
+    <Section title="Our projection vs ESPN's">
+      <div class="card"><ul class="pl-why">{items.map((t) => <li key={t}>{t}</li>)}</ul></div>
+    </Section>
+  );
+}

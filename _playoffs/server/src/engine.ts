@@ -25,6 +25,16 @@ export interface SimPlayer {
   scale: number;
   /** Chance he plays (1 once his game has started). */
   pAvail: number;
+  /** Display only (player outlook page): full-game projection, share of his NFL game left, injury status,
+   *  whether he's in his fantasy lineup, and his NFL opponent. */
+  proj?: number;
+  frac?: number;
+  /** ESPN's own projection, and the factors behind ours (betting line, recent form, live usage). */
+  espn?: number;
+  adj?: { line: number; form: number; usage: number };
+  status?: string;
+  starter?: boolean;
+  opp?: string;
 }
 
 export interface TeamWeekPlan {
@@ -215,6 +225,21 @@ export function sampleWeek(w: CompiledWeek, rng: Rng, out: Map<number, number>, 
       }
     }
     out.set(t.id, total);
+  }
+  return out;
+}
+
+/** One player's simulated points under the model, given he plays: n equally likely draws (stratified over the
+ *  same skewed quantile table the simulation uses), so the result has no sampling noise. Correlation with other
+ *  players doesn't change one player's own distribution, so this matches his draws inside the full simulation. */
+export function playerDraws(p: SimPlayer, n = 4000): Float64Array {
+  const out = new Float64Array(n);
+  const q = Float64Array.from(Z_QUANTILES[p.pos] ?? Z_QUANTILES.WR);
+  const floor = p.rest > 0 ? p.base + (p.pos === 'D/ST' ? -6 : -2) : -Infinity;
+  for (let k = 0; k < n; k++) {
+    if (p.scale <= 0) { out[k] = p.base + p.rest; continue; }
+    const v = p.base + p.rest + p.scale * quantile(q, (k + 0.5) / n);
+    out[k] = v > floor ? v : floor;
   }
   return out;
 }

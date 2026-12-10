@@ -232,3 +232,38 @@ export interface Recap {
   movers: { teamId: number; kind: 'title' | 'toilet'; from: number; to: number }[];
   swing: SwingEvent | null;
 }
+
+/** One player's simulated points for one scoring period (the player outlook page). */
+export interface PlayerOutlook {
+  id: number;
+  name: string;
+  pos: string;
+  nfl: string;
+  /** NFL opponent abbrev (null on a bye). */
+  opp: string | null;
+  teamId: number;
+  sp: number;
+  /** In his fantasy lineup (as set on ESPN right now). */
+  starter: boolean;
+  /** ESPN injury status, e.g. QUESTIONABLE. */
+  status: string | null;
+  state: 'pre' | 'live' | 'final' | 'bye';
+  /** Chance he plays at all (1 once his game has started). */
+  pPlay: number;
+  /** Points scored so far this week. */
+  sofar: number;
+  /** Our full-game projection: ESPN's, adjusted for the betting line (and recent form for QBs and defenses). */
+  proj: number;
+  /** ESPN's own projection (null if ESPN hasn't posted one). */
+  espn: number | null;
+  /** The factors behind ours: betting line, recent form, live usage (1 = no change). */
+  adj: { line: number; form: number; usage: number } | null;
+  /** Share of his NFL game still to play. */
+  left: number;
+  /** Simulated points if he plays: mean, 10th/25th/50th/75th/90th percentiles, and one-point bins from lo. */
+  mean: number;
+  pct: number[];
+  hist: { lo: number; p: number[] };
+  /** over[k] = chance of at least hist.lo + k points (if he plays). */
+  over: number[];
+}

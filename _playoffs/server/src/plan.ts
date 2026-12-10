@@ -17,6 +17,31 @@ function restOfSeasonAvg(p: any, season: number): number {
   return act?.appliedAverage ?? 0;
 }
 
+/**
+ * Our projection leans on recent form for QBs and defenses only: in a backtest of Weeks 4-13 (1,599 player-games),
+ * blending 20% of (last-4-game average x opponent's defense factor) into ESPN's number helped those two positions
+ * slightly and hurt the others, where ESPN's projection was best left alone.
+ */
+const FORM_WEIGHT: Record<string, number> = { QB: 0.2, 'D/ST': 0.2 };
+
+/**
+ * Live usage: opportunities so far (pass attempts + carries for QBs, carries + targets otherwise) against ESPN's
+ * projected opportunities for the share of the game played. A player seeing more work than expected gets a higher
+ * projection for the rest of the game, and less work a lower one. Trust grows as the game goes on, with a two-opportunity
+ * prior so one early target doesn't swing it, and the effect is capped at -40% / +50%. Fantasy points so far
+ * aren't used for this: touchdowns are too random to say anything about the rest of the game.
+ */
+export function usageFactor(pos: string, projStats: any, actStats: any, frac: number): number {
+  if (!projStats || !actStats || !['QB', 'RB', 'WR', 'TE'].includes(pos)) return 1;
+  const keys = pos === 'QB' ? ['0', '23'] : ['23', '58'];
+  const po = keys.reduce((s, k) => s + (Number(projStats[k]) || 0), 0);
+  const ao = keys.reduce((s, k) => s + (Number(actStats[k]) || 0), 0);
+  const played = 1 - frac;
+  if (played < 0.05 || po < 1) return 1;
+  const ratio = (ao + 2) / (po * played + 2);
+  return Math.min(1.5, Math.max(0.6, Math.pow(ratio, Math.min(0.7, played))));
+}
+
 export interface PlanOptions {
   sp: number;
   /** The scoring period currently in progress (or about to start). */
@@ -64,8 +89,19 @@ export function buildWeekPlan(o: PlanOptions): WeekPlan {
       const oppId = game ? (game.home === p.proTeamId ? game.away : game.home) : null;
       const weekProj = statFor(p, 1, sp)?.appliedTotal;
       let proj: number;
-      if (weekProj != null) proj = weekProj * lineFactor(pos, p.proTeamId, oppId, true);
-      else {
+      let lineF = 1, form = 1;
+      if (weekProj != null) {
+        lineF = lineFactor(pos, p.proTeamId, oppId, true);
+        proj = weekProj * lineF;
+        const recent = season.recent?.get(p.id);
+        const fw = FORM_WEIGHT[pos] ?? 0;
+        if (fw && recent != null && proj > 0) {
+          const def = oppId != null ? season.defense.get(`${oppId}:${pos}`) ?? 1 : 1;
+          const blended = proj + fw * (recent * def * lineF - proj);
+          form = blended / proj;
+          proj = blended;
+        }
+      } else {
         // No weekly projection yet: ESPN's rest-of-season average (which already tracks role changes and injuries;
         // raw recent scoring was tested and rejected because injury exits drag it down), adjusted for the opponent
         // and the betting line.
@@ -78,19 +114,22 @@ export function buildWeekPlan(o: PlanOptions): WeekPlan {
 
       let base = 0, rest = proj, frac = 1, pAvail = game ? availability(p.injuryStatus, weeksAhead) : 0;
       let started = false;
+      let usage = 1;
       if (!o.fixedLineups && sp === csp && game) {
         const line = playerLine(e, sp, ctx);
         if (line.game.state === 'live' || line.game.state === 'final') {
           started = true;
           base = line.points;
           frac = line.game.fracRemaining;
-          rest = frac * proj;
+          if (line.game.state === 'live') usage = usageFactor(pos, statFor(p, 1, sp)?.stats, statFor(p, 0, sp)?.stats, frac);
+          rest = frac * proj * usage;
           pAvail = 1;
         }
       }
       if (o.fixedLineups) pAvail = 1;
       const i = players.length;
-      players.push({ id: p.id, pos, name: p.fullName, team: teamId, nfl: pt?.abbrev ?? 'FA', base, rest, scale: rest > 0 ? Math.sqrt(Math.max(proj, 1)) * k * Math.sqrt(frac) : 0, pAvail });
+      players.push({ id: p.id, pos, name: p.fullName, team: teamId, nfl: pt?.abbrev ?? 'FA', base, rest, scale: rest > 0 ? Math.sqrt(Math.max(proj, 1)) * k * Math.sqrt(frac) : 0, pAvail,
+        proj, frac, espn: weekProj ?? undefined, adj: { line: lineF, form, usage }, status: p.injuryStatus ?? undefined, starter: isStarter, opp: oppId != null ? ctx.pro.get(oppId)?.abbrev : undefined });
       meta.push({ team: teamId, nflGame: game?.id ?? null, proTeam: p.proTeamId });
 
       if (o.fixedLineups) {

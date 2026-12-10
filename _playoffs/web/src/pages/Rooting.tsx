@@ -1,5 +1,5 @@
 import { Section, TeamLogo } from '../components';
-import { teamMap, type LeagueState } from '../lib';
+import { playerHref, teamMap, type LeagueState } from '../lib';
 import type { RootingEntry } from '../../../server/src/types';
 
 // Shown in place of a missing headshot, so the round placeholder background stays.
@@ -18,7 +18,7 @@ export function RootingPanel({ s, teamId, compact }: { s: LeagueState; teamId: n
       <div class="root-row">
         <img class="root-shot" src={e.playerId < 0 ? `https://a.espncdn.com/i/teamlogos/nfl/500/${e.nfl.toLowerCase()}.png` : `https://a.espncdn.com/i/headshots/nfl/players/full/${e.playerId}.png`} width={32} height={32} alt="" loading="lazy" onError={(e) => { (e.currentTarget as HTMLImageElement).src = BLANK; }} />
         <div class="root-info">
-          <div class="root-name">{e.name}</div>
+          <div class="root-name"><a class="pl-link" href={playerHref(e.playerId)}>{e.name}</a></div>
           <div class="muted small">{e.pos} · {e.nfl} · {own ? 'on this team' : teams.get(e.fantasyTeamId)?.name ?? ''}</div>
         </div>
         <span class={`root-val ${e.impact > 0 ? 'up' : 'down'}`}>{e.impact > 0 ? '+' : '−'}{(Math.abs(e.impact) * 100).toFixed(1)}%</span>

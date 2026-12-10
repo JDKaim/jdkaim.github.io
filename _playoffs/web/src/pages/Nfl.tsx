@@ -1,6 +1,6 @@
 // NFL games this week: which fantasy teams each player in a game helps or hurts.
 import { Empty, Headshot, Section, TeamLogo } from '../components';
-import { kickoff, pct, teamMap, type LeagueState, type Team } from '../lib';
+import { kickoff, pct, playerHref, teamMap, type LeagueState, type Team } from '../lib';
 import type { NflGame, PlayerEffect, PlayerImpact, PlayerLine } from '../../../server/src/types';
 
 const nflLogo = (abbrev: string) => `https://a.espncdn.com/i/teamlogos/nfl/500/${abbrev.toLowerCase()}.png`;
@@ -104,7 +104,7 @@ function PlayerCard({ p, line, teams }: { p: PlayerImpact; line?: PlayerLine; te
       <div class="nfl-player-head">
         {line ? <Headshot p={line} size={44} /> : <img class="root-shot" src={p.playerId < 0 ? nflLogo(p.nfl) : `https://a.espncdn.com/i/headshots/nfl/players/full/${p.playerId}.png`} width={44} height={44} alt="" loading="lazy" />}
         <div class="nfl-player-info">
-          <div class="root-name">{p.name}</div>
+          <div class="root-name"><a class="pl-link" href={playerHref(p.playerId)}>{p.name}</a></div>
           <div class="muted small">{p.pos} · {p.nfl} · starts for <a href={`#/team/${p.fantasyTeamId}`}>{teams.get(p.fantasyTeamId)?.name ?? '?'}</a>{p.share < 0.9 ? ` (${pct(p.share)} of the time)` : ''}</div>
         </div>
         {line && (

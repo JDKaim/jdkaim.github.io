@@ -11,6 +11,8 @@ export interface SeasonInfo {
   defense: Map<string, number>;
   /** Replacement level by position: what the third-best free agent has averaged lately. */
   replacement: Map<string, number>;
+  /** Each player's average over his last 4 games (at least 3 played), for our own projection. */
+  recent: Map<number, number>;
 }
 
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
@@ -19,6 +21,7 @@ const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x
 
 export function computeSeason(pool: any, pro: Map<number, ProTeam>, lastWeek: number, season: number): SeasonInfo {
   const vol = new Map<number, number>();
+  const recent = new Map<number, number>();
   const faByPos = new Map<string, number[]>();
   const zByPos = new Map<string, number[][]>();
   const opp = (team: number, week: number) => {
@@ -38,6 +41,8 @@ export function computeSeason(pool: any, pro: Map<number, ProTeam>, lastWeek: nu
       if (s.statSourceId === 0 && s.statSplitTypeId === 1 && s.seasonId === season && s.scoringPeriodId >= 1 && s.scoringPeriodId <= lastWeek) weekly.set(s.scoringPeriodId, s.appliedTotal);
     }
     const last = [...weekly].filter(([w]) => w > lastWeek - 4).map(([, v]) => v);
+    const played = [...weekly].sort((a, b) => a[0] - b[0]).slice(-4).map(([, v]) => v);
+    if (played.length >= 3) recent.set(p.id, mean(played));
     if (e.onTeamId === 0 && last.length >= 2) {
       if (!faByPos.has(pos)) faByPos.set(pos, []);
       faByPos.get(pos)!.push(mean(last));
@@ -87,5 +92,5 @@ export function computeSeason(pool: any, pro: Map<number, ProTeam>, lastWeek: nu
     defense.set(key, clamp(1 + (raw - 1) * (n / (n + 8)), 0.8, 1.2));
   }
   const replacement = new Map([...faByPos].map(([pos, xs]) => [pos, xs.sort((a, b) => b - a)[Math.min(2, xs.length - 1)]]));
-  return { vol, defense, replacement };
+  return { vol, defense, replacement, recent };
 }

@@ -8,6 +8,7 @@ import { TeamPage } from './pages/TeamPage';
 import { WhatIf } from './pages/WhatIf';
 import { Recap } from './pages/Recap';
 import { NflGamePage, NflGames } from './pages/Nfl';
+import { PlayerPage } from './pages/Player';
 import './styles.css';
 
 const MIN = 60_000;
@@ -37,6 +38,7 @@ function App() {
   else if (tab === 'nfl' && route[1]) body = <NflGamePage s={s} id={Number(route[1])} />;
   else if (tab === 'nfl') body = <NflGames s={s} />;
   else if (tab === 'game' && route[1]) body = <Game s={s} history={history} id={route[1]} />;
+  else if (tab === 'player' && route[1]) body = <PlayerPage s={s} id={Number(route[1])} sp={route[2] ? Number(route[2]) : undefined} />;
   else if (tab === 'team' && route[1]) body = <TeamPage s={s} history={history} id={Number(route[1])} />;
   else body = <Home s={s} />;
 

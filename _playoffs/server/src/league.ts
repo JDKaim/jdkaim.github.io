@@ -6,6 +6,8 @@ import { parsePro, parseScoreboard, parseLines, parseTeams, teamBox, type Ctx, t
 import { buildWeekPlan } from './plan.js';
 import { computeSeason, type SeasonInfo } from './season.js';
 import { runSimulation } from './worker.js';
+import { buildOutlooks } from './outlook.js';
+import type { PlayerOutlook } from './types.js';
 import type { Bracket, LeagueState, Matchup, NflGame, TeamBox } from './types.js';
 
 export interface Store {
@@ -14,6 +16,8 @@ export interface Store {
   season?: { at: number; info: SeasonInfo };
   /** Packed per-run outcomes for the what-if page (see SimOutput.scenario). */
   scenario?: { ids: number[]; period: number; data: string; toilet: string } | null;
+  /** Player outlooks for every scoring period still to play (the player pages). */
+  outlook?: PlayerOutlook[];
   boxCache: Map<string, any[]>; // `${mp}:${sp}` -> schedule entries (completed scoring periods only)
   lines: Map<number, { at: number; map: Map<number, number> }>; // scoring period -> NFL team -> implied points
 }
@@ -37,7 +41,7 @@ async function getSeason(cfg: EspnConfig, store: Store, pro: Map<number, ProTeam
       const pool = await fetchPlayerPool(cfg, csp);
       store.season = { at: Date.now(), info: computeSeason(pool, pro, csp - 1, cfg.season) };
     } catch {
-      store.season ??= { at: 0, info: { vol: new Map(), defense: new Map(), replacement: new Map() } };
+      store.season ??= { at: 0, info: { vol: new Map(), defense: new Map(), replacement: new Map(), recent: new Map() } };
     }
   }
   return store.season.info;
@@ -191,6 +195,7 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     for (const t of teams) entriesByTeam.set(t.id, (sp === csp ? boxEntries.get(t.id) : undefined) ?? rosterEntries.get(t.id) ?? []);
     weeks.push(buildWeekPlan({ sp, csp, entriesByTeam, ctx, season }));
   }
+  store.outlook = buildOutlooks(weeks, csp);
   const fixed: Record<string, number> = {};
   for (const t of teams) {
     for (let sp = FIRST_PLAYOFF_PERIOD; sp < csp; sp++) {

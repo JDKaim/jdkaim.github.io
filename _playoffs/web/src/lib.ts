@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { HistoryPoint, LeagueState, Matchup, Recap, RecapGame, Team } from '../../server/src/types';
+import type { HistoryPoint, LeagueState, Matchup, PlayerOutlook, Recap, RecapGame, Team } from '../../server/src/types';
 
-export type { HistoryPoint, LeagueState, Matchup, Recap, RecapGame, Team };
+export type { HistoryPoint, LeagueState, Matchup, PlayerOutlook, Recap, RecapGame, Team };
+
+/** Link to a player's outlook page (fill-ins and unknown ids get none). */
+export const playerHref = (id: number) => `#/player/${id}`;
 
 const REFRESH_MS = 60_000;
 

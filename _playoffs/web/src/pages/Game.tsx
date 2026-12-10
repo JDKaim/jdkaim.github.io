@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { GameStatus, Headshot, LineChart, Section, SplitBar, StatusPill, TeamLogo } from '../components';
-import { pct, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
+import { pct, playerHref, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
 import type { NflGame, PlayerLine, SwingEvent, TeamBox } from '../../../server/src/types';
 import { RootingPanel } from './Rooting';
 import { nflGameFor } from './Nfl';
@@ -146,7 +146,7 @@ function PlayerCell({ p, nfl, right }: { p: PlayerLine; nfl: NflGame | null; rig
     <div class={`pc ${right ? 'r' : ''} ${p.game.state === 'live' ? 'is-live' : ''}`}>
       <Headshot p={p} size={46} />
       <div class="pc-info">
-        <div class="pc-name"><span>{p.name}</span>{p.injuryStatus && <span class="inj" title={p.injuryStatus.replace('_', ' ')}>{p.injuryStatus.slice(0, 1)}</span>}</div>
+        <div class="pc-name"><a class="pl-link" href={playerHref(p.id)}>{p.name}</a>{p.injuryStatus && <span class="inj" title={p.injuryStatus.replace('_', ' ')}>{p.injuryStatus.slice(0, 1)}</span>}</div>
         <div class="pc-meta">{p.pos} · {nfl ? <a href={`#/nfl/${nfl.id}`} title="Who this NFL game matters to">{p.proTeam} {p.opponent ?? ''}</a> : <>{p.proTeam} {p.opponent ?? ''}</>}</div>
         <GameStatus p={p} />
       </div>
@@ -187,7 +187,7 @@ function Bench({ box, name }: { box: TeamBox; name: string }) {
           <div class="bench-row" key={p.id}>
             <Headshot p={p} size={32} />
             <div class="pc-info">
-              <div class="pc-name"><span>{p.name}</span>{p.slot === 'IR' && <span class="inj">IR</span>}</div>
+              <div class="pc-name"><a class="pl-link" href={playerHref(p.id)}>{p.name}</a>{p.slot === 'IR' && <span class="inj">IR</span>}</div>
               <div class="pc-meta">{p.pos} · {p.proTeam}</div>
             </div>
             <div class="pc-score sm">{p.game.state === 'bye' || p.game.state === 'none' ? <span class="muted">{p.game.state === 'bye' ? 'BYE' : '–'}</span> : p.game.state === 'pre' ? <><span class="muted">proj</span> {pts(p.projected)}</> : pts(p.points)}</div>
