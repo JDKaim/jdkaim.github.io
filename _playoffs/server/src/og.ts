@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { deflateSync, gunzipSync } from 'node:zlib';
 import type { LeagueState } from './types.js';
 
-const W = 1200, H = 630;
+export const W = 1200, H = 630;
 type Font = { h: number; asc: number; glyphs: Record<string, [number, number, number]>; alpha: Buffer };
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 
 let assets: { bg: Buffer; fonts: Record<string, Font> } | null = null;
-function load(webDir: string) {
+export function load(webDir: string) {
   if (assets) return assets;
   const bg = gunzipSync(readFileSync(join(webDir, 'og', 'bg.rgba.gz')));
   const raw = JSON.parse(gunzipSync(readFileSync(join(webDir, 'og', 'font.json.gz'))).toString('utf8'));
@@ -20,7 +20,7 @@ function load(webDir: string) {
   return assets;
 }
 
-class Canvas {
+export class Canvas {
   px: Buffer;
   constructor(bg: Buffer) { this.px = Buffer.from(bg); }
   blend(x: number, y: number, c: RGB, a: number) {
@@ -70,7 +70,7 @@ function chunk(type: string, data: Buffer) {
   const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td));
   return Buffer.concat([len, td, crc]);
 }
-function png(rgba: Buffer) {
+export function png(rgba: Buffer) {
   const raw = Buffer.alloc((W * 3 + 1) * H);
   for (let y = 0; y < H; y++) {
     raw[y * (W * 3 + 1)] = 0;
@@ -84,7 +84,7 @@ function png(rgba: Buffer) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 6 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+export const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const pct = (x: number) => (x >= 0.995 ? '>99%' : x > 0 && x < 0.005 ? '<1%' : `${Math.round(x * 100)}%`);
 const COLORS = ['#f2b84b', '#5aa9ff', '#3ccf91', '#c792ea'].map(hex);
 const WHITE: RGB = [240, 243, 248], MUTED: RGB = [139, 150, 168], TOILET: RGB = hex('#c08a52');

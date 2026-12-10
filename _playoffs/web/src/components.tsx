@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { espnTotal, kickoff, pct, pctRest, pts, type LeagueState, type Matchup, type Team } from './lib';
 import type { PlayerLine, TeamBox } from '../../server/src/types';
 
@@ -338,3 +338,32 @@ export function Empty({ children }: { children: ComponentChildren }) {
 }
 
 export const byId = (s: LeagueState) => new Map(s.teams.map((t) => [t.id, t]));
+
+// Share pages (s/<slug>.html) exist for what the build drew a preview card for; data/share.json lists them.
+let shareIndex: Promise<Record<string, string>> | null = null;
+const loadShares = () => (shareIndex ??= fetch(`data/share.json?v=${Math.floor(Date.now() / 300_000)}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+
+/**
+ * Shares a link whose preview shows this item (falls back to the current page's link). Uses the phone's share sheet
+ * where there is one, else copies the link.
+ */
+export function ShareButton({ slug, title, label = 'Share' }: { slug: string; title?: string; label?: string }) {
+  const [has, setHas] = useState(false);
+  const [done, setDone] = useState('');
+  useEffect(() => { let alive = true; loadShares().then((x) => alive && setHas(Object.prototype.hasOwnProperty.call(x, slug))); return () => { alive = false; }; }, [slug]);
+  const go = async (e: Event) => {
+    e.preventDefault(); e.stopPropagation();
+    const base = location.href.split('#')[0].replace(/[^/]*$/, '');
+    const url = has && /^[a-z0-9-]+$/.test(slug) ? `${base}s/${slug}.html` : location.href;
+    try {
+      if (navigator.share) { await navigator.share({ url, title }); return; }
+      await navigator.clipboard.writeText(url);
+      setDone('Link copied');
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') return;
+      setDone('Couldn\'t copy');
+    }
+    setTimeout(() => setDone(''), 2000);
+  };
+  return <button type="button" class="share-btn" onClick={go} title="Share a link with its own preview">{done || label}</button>;
+}

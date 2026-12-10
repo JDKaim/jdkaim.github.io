@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Headshot, Section, TeamLogo } from '../components';
+import { Headshot, Section, ShareButton, TeamLogo } from '../components';
 import { dataUrl, pct, teamMap, type LeagueState, type Recap as RecapData, type RecapGame } from '../lib';
 
 const f1 = (x: number) => (x < 0 ? '−' : '') + Math.abs(x).toFixed(1);
@@ -64,11 +64,13 @@ export function Recap({ s, week: asked }: { s: LeagueState; week?: number }) {
       </div>
     );
     return (
-      <a class="card rc-game" href={g.id.startsWith('m') && s.matchups.some((m) => m.id === g.id) ? `#/game/${g.id}` : undefined}>
-        <div class="eyebrow">{g.partial ? `${g.label} · ${g.partial}` : g.label}</div>
-        <Side id={g.homeId} pts={g.homePoints} won={!g.partial && homeWon} pre={g.homePre} />
-        <Side id={g.awayId} pts={g.awayPoints} won={!g.partial && awayWon} pre={1 - g.homePre} />
-      </a>
+      <div class="card rc-game">
+        <div class="rc-top"><span class="eyebrow">{g.partial ? `${g.label} · ${g.partial}` : g.label}</span>{!g.partial && <ShareButton slug={`result-${g.id}`} />}</div>
+        <a class="rc-link" href={g.id.startsWith('m') && s.matchups.some((m) => m.id === g.id) ? `#/game/${g.id}` : undefined}>
+          <Side id={g.homeId} pts={g.homePoints} won={!g.partial && homeWon} pre={g.homePre} />
+          <Side id={g.awayId} pts={g.awayPoints} won={!g.partial && awayWon} pre={1 - g.homePre} />
+        </a>
+      </div>
     );
   };
 
@@ -86,7 +88,7 @@ export function Recap({ s, week: asked }: { s: LeagueState; week?: number }) {
     <>
       <div class="page-head">
         <span class="eyebrow">Weekly recap</span>
-        <h1>Week {week} in review</h1>
+        <div class="share-head"><h1>Week {week} in review</h1>{r && <ShareButton slug={`recap-${week}`} />}</div>
         {r && <p class="lead">{headline}</p>}
       </div>
       {picker}

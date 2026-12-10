@@ -700,3 +700,13 @@ td .down { color: var(--bad); font-weight: 700; }
 .sr-vrow > .sr-team { grid-column: 1; }
 .sr-vrow > .small { grid-column: 1; }
 .sr-vrow > .sr-end { grid-column: 2; grid-row: 1 / span 3; }
+
+/* Share buttons */
+.share-btn { background: var(--card-2); color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; vertical-align: middle; }
+.share-btn:hover { color: var(--text); border-color: var(--accent); }
+.share-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.gh-actions { display: inline-flex; gap: 8px; align-items: center; }
+.rc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.rc-link { display: grid; gap: inherit; color: inherit; text-decoration: none; }
+.sr-trade-meta { display: inline-flex; gap: 10px; align-items: center; }
+.sr-share-row { display: flex; justify-content: flex-end; margin: -4px 0 8px; }

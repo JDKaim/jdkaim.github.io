@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { GameStatus, Headshot, LineChart, Section, SplitBar, StatusPill, TeamLogo } from '../components';
+import { GameStatus, Headshot, LineChart, Section, ShareButton, SplitBar, StatusPill, TeamLogo } from '../components';
 import { espnTotal, pct, pctRest, playerHref, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
 import { LineupHelper } from './Lineup';
 import type { NflGame, PlayerLine, SwingEvent, TeamBox } from '../../../server/src/types';
@@ -31,7 +31,7 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
     <>
       <a class="back" href="#/">← All games</a>
       <div class="game-hero">
-        <div class="gh-top"><span class="eyebrow">{m.label} · <span class="nowrap">{weekLabel(m.matchupPeriod)}</span></span><StatusPill m={m} /></div>
+        <div class="gh-top"><span class="eyebrow">{m.label} · <span class="nowrap">{weekLabel(m.matchupPeriod)}</span></span><span class="gh-actions"><ShareButton slug={`game-${m.id}`} /><StatusPill m={m} /></span></div>
         <div class="gh-teams">
           <TeamSide team={a} pts={m.homePoints} proj={m.homeProjected} espn={espnTotal(m, a.id)} won={m.winnerId === a.id} status={m.status} />
           <div class="gh-vs">vs</div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Section, TeamLogo } from '../components';
+import { Section, ShareButton, TeamLogo } from '../components';
 import { dataUrl, pts, teamMap, type LeagueState } from '../lib';
 import type { ReviewDraftPick, ReviewPickup, ReviewPlayer, ReviewTrade, SeasonReview } from '../../../server/src/types';
 
@@ -48,6 +48,7 @@ function Office({ r, s }: { r: SeasonReview; s: LeagueState }) {
   const rows = [...r.teams].map((t) => ({ ...t, total: t.draft + t.pickups + t.trades })).sort((a, b) => b.total - a.total);
   return (
     <Section title="Front office rankings" sub="Points each team's moves added to its starting lineups, above a replacement-level starter. Draft counts drafted players while they stayed on the team; trades are what came in minus what the other side got.">
+      <div class="sr-share-row"><ShareButton slug="office" label="Share rankings" /></div>
       <div class="card table-wrap">
         <table class="table">
           <thead><tr><th>Team</th><th class="num">Draft</th><th class="num">Pickups</th><th class="num">Trades</th><th class="num">Total</th><th class="num">Grade</th></tr></thead>
@@ -79,7 +80,7 @@ function TradeCard({ t, s, through }: { t: ReviewTrade; s: LeagueState; through:
     <div class="card sr-trade">
       <div class="sr-trade-head">
         <b>Before week {t.week}{t.sides.length > 2 ? ` · ${t.sides.length} teams` : ''}</b>
-        <span class="muted small">{early ? 'too soon to tell' : winner ? <>won by <b>{teams.get(winner.team)?.name}</b>, {pts(best - second)} pts</> : 'about even so far'}</span>
+        <span class="muted small sr-trade-meta"><ShareButton slug={`trade-${t.week}-${t.sides.map((x) => x.team).join('-')}`} />{early ? 'too soon to tell' : winner ? <>won by <b>{teams.get(winner.team)?.name}</b>, {pts(best - second)} pts</> : 'about even so far'}</span>
       </div>
       <div class="sr-sides" style={{ gridTemplateColumns: `repeat(${Math.min(3, t.sides.length)}, minmax(0, 1fr))` }}>
         {t.sides.map((x) => (
@@ -104,7 +105,7 @@ function TradeCard({ t, s, through }: { t: ReviewTrade; s: LeagueState; through:
   );
 }
 
-function PickupRow({ p, s }: { p: ReviewPickup; s: LeagueState }) {
+function PickupRow({ p, s, share }: { p: ReviewPickup; s: LeagueState; share?: boolean }) {
   const teams = teamMap(s);
   return (
     <div class="sr-row">
@@ -114,12 +115,12 @@ function PickupRow({ p, s }: { p: ReviewPickup; s: LeagueState }) {
         <span class="muted small">{p.player.pos} · {teams.get(p.team)?.name} · {p.kind} add, week {p.week}{p.droppedBy ? ` · dropped by ${teams.get(p.droppedBy)?.name}` : ''}</span>
         <span class="muted small">started {p.starts} of {p.weeks} weeks for {pts(p.pts)} pts{p.until ? ` · let go after week ${p.until}` : ''}</span>
       </div>
-      <div class="sr-end"><Por v={p.por} big /><Grade g={gradeOf(p.por)} /></div>
+      <div class="sr-end">{share && <ShareButton slug={`pickup-${p.player.id}-${p.team}`} />}<Por v={p.por} big /><Grade g={gradeOf(p.por)} /></div>
     </div>
   );
 }
 
-function DraftRow({ d, s }: { d: ReviewDraftPick; s: LeagueState }) {
+function DraftRow({ d, s, share }: { d: ReviewDraftPick; s: LeagueState; share?: boolean }) {
   const teams = teamMap(s);
   return (
     <div class="sr-row">
@@ -129,7 +130,7 @@ function DraftRow({ d, s }: { d: ReviewDraftPick; s: LeagueState }) {
         <span class="muted small">pick {d.pick} (round {d.round}) by {teams.get(d.team)?.name}</span>
         <span class="small">drafted <b>{d.player.pos}{d.posPick}</b> → finished <b>{d.finish ? `${d.player.pos}${d.finish}` : '–'}</b><span class="muted"> · {pts(d.total)} pts{d.espnRank ? ` · ESPN preseason #${d.espnRank}` : ''}</span></span>
       </div>
-      <div class="sr-end"><Por v={d.vsSlot} big /><Grade g={gradeOf(d.vsSlot, 4)} /></div>
+      <div class="sr-end">{share && <ShareButton slug={`steal-${d.player.id}`} />}<Por v={d.vsSlot} big /><Grade g={gradeOf(d.vsSlot, 4)} /></div>
     </div>
   );
 }
@@ -236,7 +237,7 @@ export function Season({ s, tab }: { s: LeagueState; tab?: string }) {
       {t === 'pickups' && (
         <>
           <Section title="Best pickups" sub="Waiver and free-agent adds, by points added in the lineup while on the team.">
-            <div class="card">{pick.slice(0, 12).map((p, k) => <PickupRow key={k} p={p} s={s} />)}</div>
+            <div class="card">{pick.slice(0, 12).map((p, k) => <PickupRow key={k} p={p} s={s} share={k < 8} />)}</div>
           </Section>
           <Section title="Pickups that hurt" sub="Adds whose starts came in under a replacement-level starter.">
             <div class="card">{pick.slice(-5).reverse().filter((p) => p.por < 0).map((p, k) => <PickupRow key={k} p={p} s={s} />)}</div>
@@ -246,7 +247,7 @@ export function Season({ s, tab }: { s: LeagueState; tab?: string }) {
       {t === 'draft' && (
         <>
           <Section title="Steals" sub="Points over replacement for the season, against what the player who finished at that draft slot (same position) scored. Drafted RB28 and finished RB2 is a steal.">
-            <div class="card">{draft.slice(0, 10).map((d) => <DraftRow key={d.pick} d={d} s={s} />)}</div>
+            <div class="card">{draft.slice(0, 10).map((d, k) => <DraftRow key={d.pick} d={d} s={s} share={k < 5} />)}</div>
           </Section>
           <Section title="Busts" sub="The other end: injuries count, because a missed game is a game of replacement-level points.">
             <div class="card">{draft.slice(-10).reverse().map((d) => <DraftRow key={d.pick} d={d} s={s} />)}</div>

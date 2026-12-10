@@ -14,6 +14,8 @@ import { buildScorecard, freezePregame, type Pregame } from './scorecard.js';
 import { ogSummary, renderOg, settled } from './og.js';
 import { stopSimulationWorker } from './worker.js';
 import { buildReview, REVIEW_V } from './review.js';
+import { buildShares, writeShares } from './share.js';
+import type { SeasonReview } from './types.js';
 import { fetchActivity, fetchDraft, fetchPoolRanks, fetchRosters, fetchSettings, fetchTransactions } from './espn.js';
 import type { HistoryPoint, LeagueState, SwingEvent } from './types.js';
 
@@ -187,6 +189,7 @@ async function main() {
 
   // Recaps for every finished week: built once, then reused from the cache or the live site.
   const recapWeeks: number[] = [];
+  const recapBodies: unknown[] = [];
   for (let week = 1; week <= s.lastRecapWeek; week++) {
     const name = `recap-${week}.json`;
     const cached = join(DATA_DIR, name);
@@ -202,6 +205,7 @@ async function main() {
     writeFileSync(cached, body);
     writeFileSync(join(DATA_OUT, name), body);
     recapWeeks.push(week);
+    recapBodies.push(parseOr<unknown>(body, null));
   }
 
   const meta = {
@@ -234,6 +238,7 @@ async function main() {
     console.warn('scorecard skipped:', (e as Error).message);
   }
   // The season review (trades, pickups, draft): rebuilt every 6 hours or when a week finishes, else republished.
+  let review: SeasonReview | null = null;
   try {
     const name = `review-${cfg.season}.json`, file = join(DATA_DIR, name);
     let body = existsSync(file) ? readFileSync(file, 'utf8') : await fromSite(`data/${name}`).catch(() => null);
@@ -249,8 +254,18 @@ async function main() {
     }
     writeFileSync(file, body!);
     writeFileSync(join(DATA_OUT, name), body!);
+    review = parseOr<SeasonReview | null>(body!, null);
   } catch (e) {
     console.warn('review skipped:', (e as Error).message);
+  }
+  // Share pages with their own link previews (a matchup, a trade, a big game).
+  try {
+    const t1 = Date.now();
+    const shares = buildShares(s, review, recapBodies);
+    const drawn = writeShares(shares, OUT_DIR, join(DATA_DIR, 'share'), SITE_URL || 'http://localhost:4173', ASSETS_DIR, CSP);
+    console.log(`share pages: ${shares.length} (${drawn} pictures drawn in ${Date.now() - t1}ms)`);
+  } catch (e) {
+    console.warn('share pages skipped:', (e as Error).message);
   }
   writeFileSync(join(DATA_OUT, 'meta.json'), JSON.stringify(meta));
   writeFileSync(join(DATA_OUT, 'og.png'), renderOg(s, ASSETS_DIR));

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { dataUrl, kickoff, pct, pts, teamMap, type LeagueState, type PlayerOutlook } from '../lib';
-import { Empty, Headshot, Section, TeamLogo } from '../components';
+import { Empty, Headshot, Section, ShareButton, TeamLogo } from '../components';
 import { GameView } from './GameView';
 
 /** Outlook files are per scoring period; each is fetched once per data update. */
@@ -70,7 +70,7 @@ export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; s
         <Headshot p={line} size={96} />
         <div class="pl-hero-info">
           <h1 class="pl-name">{o.name}{o.status && o.status !== 'ACTIVE' && <span class="inj" title={o.status.replace('_', ' ')}>{o.status.replace('_', ' ').toLowerCase()}</span>}</h1>
-          <div class="muted">{o.pos} · {o.nfl}{o.opp ? ` vs ${o.opp}` : ''}</div>
+          <div class="muted">{o.pos} · {o.nfl}{o.opp ? ` vs ${o.opp}` : ''} <ShareButton slug={`player-${o.id}`} /></div>
           {g && (
             <a class="pl-game" href={`#/nfl/${g.id}`}>
               {g.state === 'pre' ? <>Kickoff {kickoff(g.kickoff)}</> : <>
