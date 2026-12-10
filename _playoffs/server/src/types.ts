@@ -440,6 +440,7 @@ export interface ReviewDraftPick {
 }
 export interface ReviewTeam { team: number; draft: number; pickups: number; trades: number; moves: number }
 export interface SeasonReview {
+  v: number;
   season: number;
   /** Last finished week counted. */
   through: number;

@@ -6,6 +6,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ReviewDraftPick, ReviewPlayer, ReviewPickup, ReviewTeam, ReviewTrade, SeasonReview } from './types.js';
 
+/** Bumped when the review's shape or method changes, so a cached copy is rebuilt. */
+export const REVIEW_V = 2;
+
 const POS: Record<number, string> = { 1: 'QB', 2: 'RB', 3: 'WR', 4: 'TE', 5: 'K', 16: 'D/ST' };
 const BENCH = new Set([20, 21]); // bench, IR
 
@@ -261,5 +264,5 @@ export async function buildReview(f: ReviewFetch, dataDir: string, season: numbe
     teams.push({ team: t, draft: Math.round(draftPor * 10) / 10, pickups: Math.round(pickPor * 10) / 10, trades: Math.round(tradeNet * 10) / 10, moves: pickups.filter((p) => p.team === t).length });
   }
 
-  return { season, through: csp - 1, built: Date.now(), replacement: repl, trades, pickups, draft, gems, teams };
+  return { v: REVIEW_V, season, through: csp - 1, built: Date.now(), replacement: repl, trades, pickups, draft, gems, teams };
 }

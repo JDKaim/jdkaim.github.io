@@ -13,7 +13,7 @@ import { snapName } from './ours.js';
 import { buildScorecard, freezePregame, type Pregame } from './scorecard.js';
 import { ogSummary, renderOg, settled } from './og.js';
 import { stopSimulationWorker } from './worker.js';
-import { buildReview } from './review.js';
+import { buildReview, REVIEW_V } from './review.js';
 import { fetchActivity, fetchDraft, fetchPoolRanks, fetchRosters, fetchSettings, fetchTransactions } from './espn.js';
 import type { HistoryPoint, LeagueState, SwingEvent } from './types.js';
 
@@ -237,9 +237,9 @@ async function main() {
   try {
     const name = `review-${cfg.season}.json`, file = join(DATA_DIR, name);
     let body = existsSync(file) ? readFileSync(file, 'utf8') : await fromSite(`data/${name}`).catch(() => null);
-    const old = body ? parseOr<{ built?: number; through?: number; season?: number } | null>(body, null) : null;
+    const old = body ? parseOr<{ built?: number; through?: number; season?: number; v?: number } | null>(body, null) : null;
     const through = s.currentScoringPeriod - 1;
-    if (!old || old.season !== cfg.season || old.through !== through || Date.now() - (old.built ?? 0) > 6 * 3600_000) {
+    if (!old || old.v !== REVIEW_V || old.season !== cfg.season || old.through !== through || Date.now() - (old.built ?? 0) > 6 * 3600_000) {
       const r = await buildReview({
         settings: () => fetchSettings(cfg), draft: () => fetchDraft(cfg), transactions: (sp) => fetchTransactions(cfg, sp),
         rosters: (sp) => fetchRosters(cfg, sp), pool: () => fetchPoolRanks(cfg, s.currentScoringPeriod), activity: () => fetchActivity(cfg),
