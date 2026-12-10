@@ -641,3 +641,9 @@ td .down { color: var(--bad); font-weight: 700; }
 .lh-swap > div { white-space: normal; }
 .lh-swap > div > .lh-tag { vertical-align: top; }
 .lh-who { display: inline-block; max-width: calc(100% - 26px); vertical-align: top; }
+.gv-lane { fill: rgba(255,255,255,0.4); font-size: 10px; font-weight: 800; letter-spacing: 0.08em; }
+.gv-chips { display: flex; gap: 6px; margin-bottom: 10px; }
+.gv-chips button { background: var(--card-2); color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.gv-chips button.active { color: var(--text); border-color: var(--accent); }
+.gv-desc { min-height: 2.8em; }
+.gv-dot.k-sack { background: #e76624; }

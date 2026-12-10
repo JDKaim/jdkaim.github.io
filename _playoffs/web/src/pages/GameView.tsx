@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { dataUrl, pts } from '../lib';
 import { Section } from '../components';
 import type { GamePlay } from '../../../server/src/types';
@@ -38,7 +38,7 @@ export function GameView({ id, sp, v, pos }: { id: number; sp: number; v: number
           {[...plays].reverse().map((p, k) => (
             <div class="gv-row" key={k}>
               <span class="muted small gv-when">Q{p.q} {p.clk}</span>
-              <span class={`gv-dot k-${p.td ? 'td' : p.kind}`} />
+              <span class={`gv-dot k-${p.td && p.kind !== 'int' ? 'td' : p.kind}`} />
               <span class="gv-text">{p.text}</span>
               <b class={p.pts > 0 ? 'up' : p.pts < 0 ? 'down' : 'muted'}>{p.pts > 0 ? '+' : p.pts < 0 ? '−' : ''}{Math.abs(p.pts) < 1 && p.pts !== 0 ? Math.abs(p.pts).toFixed(2) : pts(Math.abs(p.pts))}</b>
             </div>
@@ -96,51 +96,98 @@ function PointsChart({ plays }: { plays: GamePlay[] }) {
   );
 }
 
+const KIND_COLOR: Record<string, string> = { run: '#0aac23', catch: '#338ced', inc: '#7d8899', int: '#eb6263', sack: '#e76624', td: '#f5b83d' };
+
+/**
+ * Field chart: every play drawn from the line of scrimmage to where it ended, offense moving right. Plays sit in three
+ * lanes (left, middle, right, from ESPN's description) and each play gets its own row in its lane, in game order, so
+ * nothing overlaps. A QB's throws can be shown on their own (passes) or with his runs.
+ */
 function Field({ plays }: { plays: GamePlay[] }) {
-  const drawn = plays.filter((p) => ['run', 'catch', 'inc', 'int'].includes(p.kind) && p.role !== 'fumble');
+  const all = plays.filter((p) => ['run', 'catch', 'inc', 'int', 'sack'].includes(p.kind) && p.role !== 'fumble');
+  const passer = all.some((p) => p.role === 'passer');
+  const hasRuns = all.some((p) => p.role === 'rusher');
+  const [show, setShow] = useState<'all' | 'pass' | 'run'>('all');
   const [hover, setHover] = useState<number | null>(null);
-  const W = 720, H = 340, ez = 60, yd = (W - 2 * ez) / 100;
+  // Drawn at the card's real width, so labels and lines stay readable on a phone instead of shrinking.
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(720);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(Math.max(300, Math.round(el.clientWidth))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const narrow = W < 520;
+  const drawn = all.filter((p) => show === 'all' || (show === 'run' ? p.role === 'rusher' : p.role !== 'rusher'));
+  const kindOf = (p: GamePlay) => (p.td && p.kind !== 'int' ? 'td' : p.kind);
+
+  // Rows: each lane stacks its plays in game order.
+  const lanes: Record<GamePlay['side'], number[]> = { L: [], M: [], R: [] };
+  drawn.forEach((p, k) => lanes[p.side].push(k));
+  const ROW = narrow ? 10 : 11, PAD = 14, TOP = 24;
+  const bandH = (n: number) => Math.max(46, n * ROW + 2 * PAD - ROW);
+  const bands = (['L', 'M', 'R'] as const).map((side) => ({ side, h: bandH(lanes[side].length) }));
+  let acc = TOP;
+  const bandTop: Record<string, number> = {};
+  for (const b of bands) { bandTop[b.side] = acc; acc += b.h; }
+  const H = acc + 6, ez = narrow ? 36 : 60, yd = (W - 2 * ez) / 100;
   const X = (toGo: number) => ez + (100 - toGo) * yd;
-  const lane = { L: H * 0.22, M: H * 0.5, R: H * 0.78 };
-  const color = (p: GamePlay) => (p.td ? '#f5b83d' : p.kind === 'run' ? '#0aac23' : p.kind === 'catch' ? '#338ced' : p.kind === 'int' ? '#eb6263' : '#7d8899');
+  const yOf = (k: number) => {
+    const p = drawn[k], list = lanes[p.side], i = list.indexOf(k);
+    const h = bandH(list.length), used = (list.length - 1) * ROW;
+    return bandTop[p.side] + (h - used) / 2 + i * ROW;
+  };
+  const present = new Set(drawn.map(kindOf));
+  const label: Record<string, string> = { run: 'run', catch: passer ? 'completion' : 'catch', inc: 'incomplete', int: 'interception', sack: 'sack', td: 'touchdown' };
+  const h = hover != null ? drawn[hover] : null;
+
   return (
-    <div class="gv-field-wrap">
+    <div class="gv-field-wrap" ref={box}>
+      {passer && hasRuns && (
+        <div class="gv-chips">
+          {(['all', 'pass', 'run'] as const).map((k) => (
+            <button key={k} class={show === k ? 'active' : ''} onClick={() => { setShow(k); setHover(null); }}>{k === 'all' ? 'All plays' : k === 'pass' ? 'Passes' : 'Runs'}</button>
+          ))}
+        </div>
+      )}
       <svg viewBox={`0 0 ${W} ${H}`} class="gv-field" role="img" aria-label="Field chart of his plays" onMouseLeave={() => setHover(null)}>
         <rect x={0} y={0} width={W} height={H} rx={10} fill="#123222" />
         <rect x={0} y={0} width={ez} height={H} fill="#0e281b" />
         <rect x={W - ez} y={0} width={ez} height={H} fill="#0e281b" />
         {Array.from({ length: 11 }, (_, k) => k * 10).map((y) => (
           <g key={y}>
-            <line x1={X(100 - y)} x2={X(100 - y)} y1={0} y2={H} stroke="rgba(255,255,255,0.18)" />
-            {y > 0 && y < 100 && <text x={X(100 - y)} y={16} text-anchor="middle" class="gv-yard">{y <= 50 ? y : 100 - y}</text>}
+            <line x1={X(100 - y)} x2={X(100 - y)} y1={0} y2={H} stroke="rgba(255,255,255,0.16)" />
+            {y > 0 && y < 100 && (!narrow || y % 20 === 0) && <text x={X(100 - y)} y={16} text-anchor="middle" class="gv-yard">{y <= 50 ? y : 100 - y}</text>}
           </g>
         ))}
+        {bands.slice(1).map((b) => <line key={b.side} x1={ez} x2={W - ez} y1={bandTop[b.side]} y2={bandTop[b.side]} stroke="rgba(255,255,255,0.12)" stroke-dasharray="3 6" />)}
+        {bands.map((b) => <text key={b.side} x={ez / 2} y={bandTop[b.side] + b.h / 2 + 4} text-anchor="middle" class="gv-lane">{b.side === 'L' ? (narrow ? 'L' : 'LEFT') : b.side === 'M' ? (narrow ? 'M' : 'MID') : (narrow ? 'R' : 'RIGHT')}</text>)}
         <text x={W - ez / 2} y={H / 2} text-anchor="middle" class="gv-yard" transform={`rotate(90 ${W - ez / 2} ${H / 2})`}>END ZONE</text>
         {drawn.map((p, k) => {
-          const jitter = ((k * 37) % 11 - 5) * 6;
-          const y0 = lane[p.side] + jitter;
+          const y0 = yOf(k);
           const start = X(p.los);
           const reach = p.kind === 'inc' || p.kind === 'int' ? (p.deep ? 22 : 8) : p.yds;
           const end = X(Math.max(0, Math.min(100, p.los - reach)));
-          const c = color(p);
+          const c = KIND_COLOR[kindOf(p)];
           const dim = hover != null && hover !== k;
           return (
-            <g key={k} opacity={dim ? 0.25 : 1} onMouseEnter={() => setHover(k)} onClick={() => setHover(k)}>
-              <line x1={start} x2={end} y1={y0} y2={y0} stroke="transparent" stroke-width={12} />
-              <line x1={start} x2={end} y1={y0} y2={y0} stroke={c} stroke-width={3} stroke-linecap="round" stroke-dasharray={p.kind === 'inc' ? '5 5' : undefined} />
-              <circle cx={start} cy={y0} r={3} fill="#e8edf3" />
-              {p.kind === 'int' ? <text x={end} y={y0 + 5} text-anchor="middle" fill={c} font-size={16} font-weight={700}>×</text>
-                : <circle cx={end} cy={y0} r={p.td ? 6 : 4.5} fill={c} stroke="#123222" stroke-width={1.5} />}
+            <g key={k} opacity={dim ? 0.2 : 1} onMouseEnter={() => setHover(k)} onClick={() => setHover(k)} style={{ cursor: 'pointer' }}>
+              <line x1={Math.min(start, end) - 4} x2={Math.max(start, end) + 4} y1={y0} y2={y0} stroke="transparent" stroke-width={ROW} />
+              <line x1={start} x2={end} y1={y0} y2={y0} stroke={c} stroke-width={hover === k ? 4 : 3} stroke-linecap="round" stroke-dasharray={p.kind === 'inc' ? '4 4' : undefined} />
+              <circle cx={start} cy={y0} r={2.5} fill="#e8edf3" />
+              {p.kind === 'int' ? <text x={end} y={y0 + 5} text-anchor="middle" fill={c} font-size={15} font-weight={800}>×</text>
+                : <circle cx={end} cy={y0} r={kindOf(p) === 'td' ? 5 : 3.5} fill={c} stroke="#123222" stroke-width={1.5} />}
             </g>
           );
         })}
       </svg>
       <div class="gv-legend small">
-        <span><i style={{ background: '#0aac23' }} />run</span><span><i style={{ background: '#338ced' }} />catch</span>
-        <span><i style={{ background: '#7d8899' }} />incomplete</span><span><i style={{ background: '#eb6263' }} />interception</span>
-        <span><i style={{ background: '#f5b83d' }} />touchdown</span><span><i class="los" />line of scrimmage</span>
+        {(['run', 'catch', 'inc', 'int', 'sack', 'td'] as const).filter((k) => present.has(k)).map((k) => <span key={k}><i style={{ background: KIND_COLOR[k] }} />{label[k]}</span>)}
+        <span><i class="los" />line of scrimmage</span>
       </div>
-      <div class="muted small pl-dist-note">{hover != null ? <><b>Q{drawn[hover].q} {drawn[hover].clk}</b> · {drawn[hover].text}</> : 'Tap or hover a play for its description.'}</div>
+      <div class="muted small pl-dist-note gv-desc">{h ? <><b>Q{h.q} {h.clk}</b> · {h.text}</> : 'Tap or hover a play for its description.'}</div>
     </div>
   );
 }
