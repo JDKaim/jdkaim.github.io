@@ -14,7 +14,7 @@ import { buildScorecard, freezePregame, type Pregame } from './scorecard.js';
 import { ogSummary, renderOg, settled } from './og.js';
 import { stopSimulationWorker } from './worker.js';
 import { buildReview } from './review.js';
-import { fetchDraft, fetchPoolRanks, fetchRosters, fetchSettings, fetchTransactions } from './espn.js';
+import { fetchActivity, fetchDraft, fetchPoolRanks, fetchRosters, fetchSettings, fetchTransactions } from './espn.js';
 import type { HistoryPoint, LeagueState, SwingEvent } from './types.js';
 
 const { values: args } = parseArgs({ options: { out: { type: 'string' }, site: { type: 'string' } } });
@@ -242,7 +242,7 @@ async function main() {
     if (!old || old.season !== cfg.season || old.through !== through || Date.now() - (old.built ?? 0) > 6 * 3600_000) {
       const r = await buildReview({
         settings: () => fetchSettings(cfg), draft: () => fetchDraft(cfg), transactions: (sp) => fetchTransactions(cfg, sp),
-        rosters: (sp) => fetchRosters(cfg, sp), pool: () => fetchPoolRanks(cfg, s.currentScoringPeriod),
+        rosters: (sp) => fetchRosters(cfg, sp), pool: () => fetchPoolRanks(cfg, s.currentScoringPeriod), activity: () => fetchActivity(cfg),
       }, DATA_DIR, cfg.season, s.currentScoringPeriod);
       body = JSON.stringify(r);
       console.log(`review built: ${r.trades.length} trades, ${r.pickups.length} pickups`);

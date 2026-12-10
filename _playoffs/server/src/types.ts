@@ -420,7 +420,7 @@ export interface ReviewPickup extends ReviewValue {
 }
 export interface ReviewTradeSide { team: number; got: (ReviewValue & { player: ReviewPlayer; until: number | null })[]; por: number }
 /** One trade, or deals in the same week that share a team (sides: every team involved). */
-export interface ReviewTrade { week: number; sides: ReviewTradeSide[] }
+export interface ReviewTrade { week: number; sides: ReviewTradeSide[]; /** From ESPN's trade log (else read from rosters). */ exact?: boolean }
 export interface ReviewDraftPick {
   player: ReviewPlayer;
   team: number;

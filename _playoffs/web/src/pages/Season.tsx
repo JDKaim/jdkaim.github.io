@@ -139,7 +139,7 @@ export function Season({ s, tab }: { s: LeagueState; tab?: string }) {
       </Section>
       {t === 'office' && <Office r={r} s={s} />}
       {t === 'trades' && (
-        <Section title={`Trades (${r.trades.length})`} sub="Each side's points added by what it got, from the trade on. ESPN doesn't publish trade details, so these are read from week-to-week rosters: deals in the same week that share a team are shown together.">
+        <Section title={`Trades (${r.trades.length})`} sub={r.trades.every((x) => x.exact) ? "Each side's points added by what it got, from the trade on. A player flipped again before playing a game for the team counts as zero." : "Each side's points added by what it got, from the trade on. Read from week-to-week rosters: deals in the same week that share a team are shown together."}>
           <div class="sr-list">{[...r.trades].reverse().map((x, k) => <TradeCard key={k} t={x} s={s} through={r.through} />)}</div>
         </Section>
       )}

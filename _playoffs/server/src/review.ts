@@ -21,6 +21,8 @@ export interface ReviewFetch {
   rosters: (sp: number) => Promise<any>;
   /** The player pool: season totals, games played, positions and ESPN's preseason ranks. */
   pool: () => Promise<any>;
+  /** The league activity feed (only its transaction topics are read: trades with every player in them). */
+  activity?: () => Promise<any>;
 }
 
 interface Info { name: string; pos: string; pro: number; total: number; gp: number; espnRank: number | null }
@@ -147,6 +149,8 @@ export async function buildReview(f: ReviewFetch, dataDir: string, season: numbe
   }
   adds.sort((a, b) => a.at - b.at);
 
+  /** The scoring period of a moment, from the transactions around it (the week after the last one filed before it). */
+  const weeksBefore = (at: number) => { const ws = adds.filter((x) => x.at <= at).map((x) => x.sp + 1); return ws.length ? [Math.max(...ws)] : [2]; };
   const pickups: ReviewPickup[] = [];
   for (const a of adds) {
     // The first week he shows on the team's roster, from the week of the add on.
@@ -159,9 +163,33 @@ export async function buildReview(f: ReviewFetch, dataDir: string, season: numbe
     pickups.push({ player: player(a.id), team: a.team, week: w0, kind: a.kind, until: w1 >= csp ? null : w1, ...v, droppedBy: from?.team ?? null });
   }
 
-  // Trades: players who moved straight from one team to another between two weeks.
   const trades: ReviewTrade[] = [];
-  for (let w = 2; w <= csp; w++) {
+  const sideOf = (team: number, w: number, got: { id: number; w: number }[]) => {
+    const list = got.map((m) => {
+      const end = stintEnd(m.id, team, m.w);
+      const v = weeks[m.w]?.[team]?.some(([x]) => x === m.id) ? started(m.id, team, m.w, end) : { por: 0, pts: 0, starts: 0, weeks: 0 };
+      return { player: player(m.id), ...v, until: !v.weeks ? m.w - 1 : end >= csp ? null : end };
+    });
+    return { team, got: list, por: Math.round(list.reduce((s, x) => s + x.por, 0) * 10) / 10 };
+  };
+  // Trades from the league's activity feed: every player, who sent him and who got him (message type 244).
+  const feed = f.activity ? await f.activity().catch(() => null) : null;
+  const topics: any[] = (feed?.communication?.topicsByType?.ACTIVITY_TRANSACTIONS ?? []).filter((t: any) => (t.messages ?? []).some((m: any) => m.messageTypeId === 244));
+  for (const t of topics.sort((a, b) => a.date - b.date)) {
+    const moves = (t.messages as any[]).filter((m) => m.messageTypeId === 244).map((m) => ({ id: Number(m.targetId), from: Number(m.from), to: Number(m.to) }));
+    // The first week each player shows on his new team (after being on the old one); a player cut right away
+    // takes the trade's week.
+    const firstOn = (m: { id: number; from: number; to: number }) => {
+      for (let w = 2; w <= csp; w++) if (weeks[w]?.[m.to]?.some(([x]) => x === m.id) && weeks[w - 1]?.[m.from]?.some(([x]) => x === m.id)) return w;
+      return 0;
+    };
+    const found = moves.map(firstOn).filter((w) => w > 0);
+    const wk = found.length ? Math.min(...found) : Math.min(csp, Math.max(2, ...weeksBefore(t.date)));
+    const teams = [...new Set(moves.flatMap((m) => [m.from, m.to]))].sort((a, b) => a - b);
+    trades.push({ week: wk, exact: true, sides: teams.map((team) => sideOf(team, wk, moves.filter((m) => m.to === team).map((m) => ({ id: m.id, w: Math.max(wk, firstOn(m) || wk) })))) });
+  }
+  // Without the feed: players who moved straight from one team to another between two weeks.
+  for (let w = 2; w <= csp && !topics.length; w++) {
     const moved: { id: number; from: number; to: number }[] = [];
     for (const [t, list] of Object.entries(weeks[w] ?? {})) {
       for (const [id] of list) {

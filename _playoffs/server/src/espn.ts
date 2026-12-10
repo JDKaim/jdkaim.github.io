@@ -140,3 +140,5 @@ export const fetchDraft = (cfg: EspnConfig) => getJson(leagueUrl(cfg, ['mDraftDe
 export const fetchTransactions = (cfg: EspnConfig, sp: number) => getJson(leagueUrl(cfg, ['mTransactions2'], `&scoringPeriodId=${sp}`), cfg);
 export const fetchPoolRanks = (cfg: EspnConfig, sp: number) =>
   getJson(leagueUrl(cfg, ['kona_player_info'], `&scoringPeriodId=${sp}`), cfg, { players: { limit: 1500, sortPercOwned: { sortPriority: 1, sortAsc: false } } });
+/** The league's activity feed (transactions, settings changes; it also carries chat, which is never read or stored). */
+export const fetchActivity = (cfg: EspnConfig) => getJson(leagueUrl(cfg, ['kona_league_messageboard']), cfg);
