@@ -351,8 +351,8 @@ export interface GamePlay {
   /** Yards to the end zone at the snap. */
   los: number;
   /** Offense: run/catch/inc/int/sack/fumble/two. Kicker: fg/xp. Defense (D/ST): sack, int, fr (fumble recovered),
-   *  ff (forced fumble), td, safety, block. */
-  kind: 'run' | 'catch' | 'inc' | 'int' | 'sack' | 'fumble' | 'two' | 'fg' | 'xp' | 'fr' | 'ff' | 'td' | 'safety' | 'block';
+   *  ff (forced fumble), td, safety, block, ret (kick/punt return; also a skill player's return TD). */
+  kind: 'run' | 'catch' | 'inc' | 'int' | 'sack' | 'fumble' | 'two' | 'fg' | 'xp' | 'fr' | 'ff' | 'td' | 'safety' | 'block' | 'ret';
   role: 'passer' | 'target' | 'rusher' | 'fumble' | 'kicker' | 'defense';
   /** Kicks: made or missed. */
   good?: boolean;

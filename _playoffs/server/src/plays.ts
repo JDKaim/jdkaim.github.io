@@ -8,6 +8,9 @@ import type { DefenseDrive, DefenseGame, GamePlay } from './types.js';
 const NAME = String.raw`[A-Z][a-zA-Z]{0,2}\.\s?(?:St\. |Van |Mc)?[A-Z][A-Za-z'\-]+(?:\s(?:Jr\.|Sr\.|III|II|IV|V))?`;
 const reLead = new RegExp(`^(${NAME})`);
 const norm = (s: string) => s.toLowerCase().replace(/\b(jr|sr|iii|ii|iv|v)\b\.?/g, '').replace(/[^a-z]/g, '');
+/** Play text uses the league's old codes for some teams ("HST-", "BLT-", "ARZ-", "CLV-", "WAS-", "LA-"). */
+const ALIAS: Record<string, string> = { HST: 'HOU', BLT: 'BAL', ARZ: 'ARI', CLV: 'CLE', WAS: 'WSH', LA: 'LAR' };
+const canon = (a?: string) => (a ? ALIAS[a] ?? a : a);
 const clockSec = (c?: string) => { const [m, s] = (c ?? '0:00').split(':').map(Number); return (m || 0) * 60 + (s || 0); };
 
 export interface RosterPlayer { id: number; name: string; pro: number; dst?: boolean }
@@ -27,11 +30,13 @@ export function makeScorer(items: { statId: number; points: number; pointsOverri
     const py = st[3] ?? 0, ry = st[24] ?? 0, cy = st[42] ?? 0;
     return (py >= 400 ? w.get(18) ?? 0 : py >= 300 ? w.get(17) ?? 0 : 0)
       + (ry >= 200 ? w.get(38) ?? 0 : ry >= 100 ? w.get(37) ?? 0 : 0)
-      + (cy >= 200 ? w.get(57) ?? 0 : cy >= 100 ? w.get(56) ?? 0 : 0);
+      + (cy >= 200 ? w.get(57) ?? 0 : cy >= 100 ? w.get(56) ?? 0 : 0)
+      // Every 25 kick-return (114) and punt-return (115) yards: ESPN's 117 and 119.
+      + Math.floor(Math.max(0, st[114] ?? 0) / 25) * (w.get(117) ?? 0) + Math.floor(Math.max(0, st[115] ?? 0) / 25) * (w.get(119) ?? 0);
   };
   return (st: Stats) => {
     let p = 0;
-    for (const [k, v] of Object.entries(st)) if (![17, 18, 37, 38, 56, 57].includes(Number(k))) p += (w.get(Number(k)) ?? 0) * v;
+    for (const [k, v] of Object.entries(st)) if (![17, 18, 37, 38, 56, 57, 117, 119].includes(Number(k))) p += (w.get(Number(k)) ?? 0) * v;
     return p + bonus(st);
   };
 }
@@ -40,7 +45,7 @@ interface RawEvent { name: string; team: number; st: Stats; play: Omit<GamePlay,
 
 /** One parsed game: player events, each team's offensive drives, scoring through the game and yards gained. */
 interface ParsedGame {
-  v: 2;
+  v: 3;
   events: RawEvent[];
   drives: (DefenseDrive & { team: number })[];
   /** Score after each scoring play: [share played, home, away]. */
@@ -49,6 +54,7 @@ interface ParsedGame {
   away: number;
   abbr: Record<number, string>;
   yards: Record<number, number>;
+  nonOff: Record<number, number>;
 }
 
 /** Field-goal stat ids by distance: [made, attempted, missed] (ESPN's 0-39, 40-49, 50-59, 60+, plus 50+). */
@@ -82,17 +88,22 @@ function parsePlays(summary: any): ParsedGame {
   const other = (t: number) => (t === home ? away : home);
   const scores: ParsedGame['scores'] = [];
   let lastScore = '0:0';
+  /** Points each team scored without its offense (return touchdowns, safeties): ESPN leaves them out of points allowed. */
+  const nonOff: Record<number, number> = {};
   const plays = (summary?.drives?.previous ?? []).flatMap((d: any) => d.plays ?? []);
   const current = summary?.drives?.current?.plays ?? [];
   const allPlays = [...plays, ...current];
   for (const [n, p] of allPlays.entries()) {
     let text: string = p.text ?? '';
+    // After a replay reversal the text restates the play as ruled ("...the play was REVERSED.(Shotgun) X right tackle ...").
+    const rv = text.lastIndexOf('REVERSED.');
+    if (rv >= 0) text = text.slice(rv + 'REVERSED.'.length);
     for (let k = 0; k < 4; k++) {
       text = text.replace(/^\s*(\([^)]*\)\s*)+/, '')
-        .replace(/^.*?(reported in as eligible|Direct snap to [^.]*?|is now playing [^.]*?|Shotgun|Pistol|[A-Z][a-z]+ formation)\.\s*/, '')
+        .replace(new RegExp(`^.*?(reported in as eligible|Direct snap to ${NAME}|is now playing [^.]*?|Shotgun|Pistol|[A-Z][a-z]+ formation)\\.\\s*`), '')
         .replace(/^\s*(\([^)]*\)\s*)+/, '');
     }
-    if (/No Play|NULLIFIED|REVERSED/i.test(text)) continue;
+    if (/No Play|NULLIFIED/i.test(text)) continue;
     const off = Number(p.start?.team?.id ?? 0);
     const per = Number(p.period?.number ?? 1);
     const clk = String(p.clock?.displayValue ?? '');
@@ -112,6 +123,13 @@ function parsePlays(summary: any): ParsedGame {
       if (sc !== lastScore) { scores.push([base.el, Number(p.homeScore), Number(p.awayScore)]); lastScore = sc; }
     }
 
+    // Who scored on this play: the kicker's team on a try, the D/ST on a return touchdown.
+    const def = other(off);
+    const prev = allPlays[n - 1];
+    const dh = Number(p.homeScore ?? 0) - Number(prev?.homeScore ?? 0), da = Number(p.awayScore ?? 0) - Number(prev?.awayScore ?? 0);
+    const gain = dh > 0 ? home : da > 0 ? away : 0;
+    const scorer = dh >= 6 || da >= 6 ? gain : def;
+
     // Kickers: field goals and extra points (an extra point is written at the end of the touchdown play).
     const fg = text.match(new RegExp(`(${NAME}) (\\d+) yard field goal is (GOOD|No Good|BLOCKED)`));
     if (fg) {
@@ -120,47 +138,95 @@ function parsePlays(summary: any): ParsedGame {
       add(fg[1], 'kicker', fgStats(dist, good), { kind: 'fg', yds: dist, good, los: Math.max(0, dist - 17), side: /Left/.test(why ?? '') ? 'L' : /Right/.test(why ?? '') ? 'R' : 'M' });
     }
     const xp = text.match(new RegExp(`(${NAME}) extra point is (GOOD|No Good|BLOCKED)`));
-    if (xp) add(xp[1], 'kicker', xp[2] === 'GOOD' ? { 86: 1, 87: 1 } : { 87: 1, 88: 1 }, { kind: 'xp', yds: 33, good: xp[2] === 'GOOD', los: 15 });
+    if (xp) add(xp[1], 'kicker', xp[2] === 'GOOD' ? { 86: 1, 87: 1 } : { 87: 1, 88: 1 }, { kind: 'xp', yds: 33, good: xp[2] === 'GOOD', los: 15 }, gain || off);
 
     // Team defense and special teams (credited to the team that didn't start the play with the ball).
-    const def = other(off);
+
+    // Some scoring plays carry only ESPN's scoring-summary line ("Chase Brown 4 Yd pass from Joe Burrow (Evan McPherson Kick)").
+    const sm = text.match(/^([A-Z][\w.'-]*(?: [A-Z][\w.'-]*)+) (\d+) Yd (?:pass from ([A-Z][\w.'-]*(?: [A-Z][\w.'-]*)+)|(Run|Rush)|((?:Blocked )?(?:Interception|Fumble|Kickoff|Punt|Field Goal|Blocked Punt)) Return)\b(?: \((.*)\))?/);
+    if (sm) {
+      const ab = (full: string) => { const [f, ...r] = full.split(' '); return `${f.replace(/\./g, '').slice(0, 3)}.${r.join(' ')}`; };
+      const y = Number(sm[2]);
+      if (sm[3]) {
+        add(ab(sm[3]), 'passer', { 0: 1, 1: 1, 3: y, 4: 1 }, { kind: 'catch', yds: y, td: true, target: ab(sm[1]) });
+        add(ab(sm[1]), 'target', { 58: 1, 53: 1, 42: y, 43: 1 }, { kind: 'catch', yds: y, td: true });
+      } else if (sm[4]) add(ab(sm[1]), 'rusher', { 23: 1, 24: y, 25: 1 }, { kind: 'run', yds: y, td: true });
+      else if (sm[5]) {
+        const id = /Interception/.test(sm[5]) ? 103 : /Blocked/.test(sm[5]) ? 93 : /Fumble/.test(sm[5]) ? 104 : /Kickoff/.test(sm[5]) ? 101 : 102;
+        add('', 'defense', { [id]: 1 }, { kind: 'td', n, yds: y, td: true }, scorer);
+        nonOff[scorer] = (nonOff[scorer] ?? 0) + 6;
+        if (id === 101 || id === 102) add(ab(sm[1]), 'rusher', { [id]: 1 }, { kind: 'ret', yds: y, td: true }, scorer);
+      }
+      const after = sm[6] ?? '';
+      const k = after.match(/^(.+) Kick$/);
+      if (k) add(ab(k[1]), 'kicker', { 86: 1, 87: 1 }, { kind: 'xp', yds: 33, good: true, los: 15 }, scorer);
+      const t2 = after.match(/^(.+?) (?:Pass to (.+?)|Run) for Two-Point Conversion$/);
+      if (t2?.[2]) { add(ab(t2[1]), 'passer', { 19: 1 }, { kind: 'two' }, scorer); add(ab(t2[2]), 'target', { 44: 1 }, { kind: 'two' }, scorer); }
+      else if (t2) add(ab(t2[1]), 'rusher', { 26: 1 }, { kind: 'two' }, scorer);
+      continue;
+    }
+
     if (off && def) {
       const dAdd = (kind: GamePlay['kind'], st: Stats, extra: Partial<GamePlay> = {}) => add('', 'defense', st, { kind, n, ...extra }, def);
       if (/ sacked /.test(text) && !/No Play/.test(text)) dAdd('sack', { 99: 1 }, { yds: yards(text.split(/ sacked /)[1] ?? '') });
       if (/INTERCEPTED/.test(text)) dAdd('int', { 95: 1 });
-      const fum = text.match(new RegExp(`FUMBLES \\((${NAME})\\)`));
-      if (fum) dAdd('ff', { 106: 1 });
-      const rec = text.match(/RECOVERED by ([A-Z]{2,4})-/)?.[1];
-      if (/FUMBLES/.test(text) && rec && rec === abbrOf.get(def) && !/(Kickoff|Punt)/.test(type)) dAdd('fr', { 96: 1 });
+      // On kicks and after interceptions the ball carrier is on the team that started the play on defense.
+      const fi = text.indexOf('FUMBLES');
+      const fDef = fi >= 0 && /INTERCEPTED|kicks |punts /.test(text.slice(0, fi)) ? off : def;
+      if (new RegExp(`FUMBLES \\((${NAME})\\)`).test(text)) add('', 'defense', { 106: 1 }, { kind: 'ff', n }, fDef);
+      const rec = canon(text.match(/RECOVERED by ([A-Z]{2,4})-/)?.[1]);
+      if (fi >= 0 && rec && rec === abbrOf.get(fDef)) add('', 'defense', { 96: 1 }, { kind: 'fr', n }, fDef);
       if (/BLOCKED/.test(text) && /(Punt|Field Goal)/.test(type)) dAdd('block', { 97: 1 });
-      if (/Safety/i.test(type)) dAdd('safety', { 98: 1 });
-      if (/Return Touchdown|Blocked .* Touchdown/i.test(type)) {
-        const id = /Interception/.test(type) ? 103 : /Fumble/.test(type) ? 104 : /Kickoff/.test(type) ? 101 : /Punt/.test(type) ? 102 : 93;
-        dAdd('td', { [id]: 1 }, { td: true });
+      if (/Safety/i.test(type)) { dAdd('safety', { 98: 1 }); nonOff[def] = (nonOff[def] ?? 0) + 2; }
+      // Kick and punt return yards for the receiving team's D/ST (ESPN 114/115, scored per 25 yards as 117/119).
+      const ret = /(Kickoff|Punt)/.test(type) && !/BLOCKED|MUFFS|Fair Catch|Touchback/.test(text)
+        ? text.match(new RegExp(`(?:kicks|punts) -?\\d+ yards? (?:from|to) [^.]*?(?:, Center-${NAME})?\\.\\s+(${NAME}) (?:to|pushed|ran|for) [^.]*?(?:for (-?\\d+) yards?|for no gain)`)) : null;
+      if (ret) {
+        const ry = Number(ret[2] ?? 0);
+        dAdd('ret', { [/Punt/.test(type) ? 115 : 114]: ry }, { yds: ry, td: false });
+        if (/TOUCHDOWN/.test(text) && /Return Touchdown/.test(type)) add(ret[1], 'rusher', { [/Punt/.test(type) ? 102 : 101]: 1 }, { kind: 'ret', yds: ry, td: true }, scorer);
+      }
+      // A touchdown by the team without the ball at the snap (pick-six, fumble return, kick/punt return, blocked kick).
+      if (/TOUCHDOWN/.test(text) && gain && gain !== off && (dh >= 6 || da >= 6)) {
+        const id = /BLOCKED/.test(text) ? 93 : /INTERCEPTED/.test(text) ? 103 : /FUMBLES|MUFFS/.test(text) ? 104 : / kicks /.test(text) ? 101 : / punts /.test(text) ? 102 : 93;
+        add('', 'defense', { [id]: 1 }, { kind: 'td', n, td: true }, gain);
+        nonOff[gain] = (nonOff[gain] ?? 0) + 6;
       }
     }
 
-    if (/TWO-POINT CONVERSION/.test(text)) {
-      if (!/ATTEMPT SUCCEEDS/.test(text)) continue;
-      const m = text.match(new RegExp(`ATTEMPT\\. (${NAME}) pass to (${NAME})`));
-      if (m) { add(m[1], 'passer', { 19: 1 }, { kind: 'two' }); add(m[2], 'target', { 44: 1 }, { kind: 'two' }); }
-      else { const r = text.match(new RegExp(`ATTEMPT\\. (${NAME}) rushes`)); if (r) add(r[1], 'rusher', { 26: 1 }, { kind: 'two' }); }
-      continue;
+    // A try after a touchdown is written at the end of the touchdown play: score it, then read the play itself.
+    const tp = text.indexOf('TWO-POINT CONVERSION');
+    if (tp >= 0) {
+      const tail = text.slice(tp);
+      if (/ATTEMPT SUCCEEDS/.test(tail)) {
+        const m = tail.match(new RegExp(`ATTEMPT\\. (${NAME}) pass to (${NAME})`));
+        if (m) { add(m[1], 'passer', { 19: 1 }, { kind: 'two' }); add(m[2], 'target', { 44: 1 }, { kind: 'two' }); }
+        else { const r = tail.match(new RegExp(`ATTEMPT\\. (${NAME}) (?:rushes|up the middle|left|right|scrambles)`)); if (r) add(r[1], 'rusher', { 26: 1 }, { kind: 'two' }); }
+      }
+      if (tp === 0) continue;
+      text = text.slice(0, tp);
     }
     const lead = text.match(reLead)?.[1];
     if (!lead) continue;
     const rest = text.slice(lead.length);
     const first = rest.split(/\.\s/)[0];
     const td = /TOUCHDOWN/.test(text);
+    // Laterals after the catch or run: each carrier is credited with his leg (receiving or rushing yards); a passer gets them all.
+    const laterals = rest.split(/\.\s*Lateral to /).slice(1).flatMap((seg) => {
+      const m = seg.match(new RegExp(`^(${NAME})`));
+      return m && !/INTERCEPTED|FUMBLES/.test(rest.split(seg)[0].slice(-80)) ? [{ name: m[1], y: yards(seg.split(/FUMBLES|\.\s*Lateral/)[0]) }] : [];
+    });
+    const latY = laterals.reduce((a, l) => a + l.y, 0);
     if (/^ pass/.test(rest) && !/sacked/.test(first)) {
       const tgt = rest.match(new RegExp(` to (${NAME})`))?.[1];
       const intc = /INTERCEPTED/.test(rest), inc = /incomplete/.test(first);
-      const y = !inc && !intc ? yards(rest) : 0;
+      const y = !inc && !intc ? yards(rest.split(/\.\s*Lateral to /)[0]) : 0;
       const deep = /\bdeep\b/.test(first);
       const side = sideOf(first);
       const kind = intc ? 'int' : inc ? 'inc' : 'catch';
-      add(lead, 'passer', { 0: 1, ...(inc || intc ? {} : { 1: 1, 3: y }), ...(td && !intc ? { 4: 1 } : {}), ...(intc ? { 20: 1 } : {}) }, { kind, yds: y, side, deep, td: td && !intc, target: tgt });
+      add(lead, 'passer', { 0: 1, ...(inc || intc ? {} : { 1: 1, 3: y + latY }), ...(td && !intc ? { 4: 1 } : {}), ...(intc ? { 20: 1 } : {}) }, { kind, yds: y, side, deep, td: td && !intc, target: tgt });
       if (tgt) add(tgt, 'target', { 58: 1, ...(inc || intc ? {} : { 53: 1, 42: y }), ...(td && !intc ? { 43: 1 } : {}) }, { kind, yds: y, side, deep, td: td && !intc });
+      if (!inc && !intc) for (const l of laterals) add(l.name, 'target', { 42: l.y }, { kind: 'run', yds: l.y, side, deep });
     } else if (/sacked/.test(first)) {
       add(lead, 'passer', { 64: 1 }, { kind: 'sack', yds: yards(first) });
     } else if (/^ (up the middle|left|right|scrambles|kneels|rushed|to |for |pushed|ran |guard|tackle|end|middle)/.test(rest)
@@ -168,12 +234,18 @@ function parsePlays(summary: any): ParsedGame {
       const y = yards(rest.split(/FUMBLES|Lateral/)[0]);
       const tdRun = td && /Rushing Touchdown/.test(type);
       add(lead, 'rusher', { 23: 1, 24: y, ...(tdRun ? { 25: 1 } : {}) }, { kind: 'run', yds: y, side: /up the middle/.test(first) ? 'M' : sideOf(first), td: tdRun });
+      for (const l of laterals) add(l.name, 'rusher', { 24: l.y }, { kind: 'run', yds: l.y });
     }
-    const fm = text.match(new RegExp(`(${NAME}) FUMBLES`));
-    if (fm) {
-      const rec = text.match(/RECOVERED by ([A-Z]{2,3})-/)?.[1];
-      const lost = !!rec && rec !== abbrOf.get(off);
-      add(fm[1], 'fumble', { 68: 1, ...(lost ? { 72: 1 } : {}) }, { kind: 'fumble' });
+    // The fumbler is the last ball carrier named before "FUMBLES" (names in parentheses are tacklers/forcers).
+    // An upper-case "RECOVERED by" marks a change of possession, i.e. a lost fumble.
+    const fi = text.indexOf('FUMBLES');
+    if (fi >= 0) {
+      const before = text.slice(0, fi).replace(/\([^)]*\)/g, '').replace(/\[[^\]]*\]/g, '');
+      const carriers = [...before.matchAll(new RegExp(`(?:^|\\.\\s+|\\bto |\\bby )(${NAME})(?= |\\.|$)`, 'g'))].map((x) => x[1]);
+      const name = carriers[carriers.length - 1];
+      // Defenders after a turnover and kick returners play for the other team.
+      const turned = /INTERCEPTED|kicks|punts/.test(before);
+      if (name) add(name, 'fumble', { 68: 1, ...(/RECOVERED by/.test(text.slice(fi)) ? { 72: 1 } : {}) }, { kind: 'fumble' }, turned ? def : off);
     }
   }
   // Drives, by offense: where each started and ended (yards from the end zone the defense protects) and the result.
@@ -199,7 +271,7 @@ function parsePlays(summary: any): ParsedGame {
     const v = (t.statistics ?? []).find((x: any) => x.name === 'totalYards')?.displayValue;
     if (v != null && Number.isFinite(Number(v))) yardsOf[Number(t.team?.id)] = Number(v);
   }
-  return { v: 2, events: out, drives, scores, home, away, abbr: Object.fromEntries(abbrOf), yards: yardsOf };
+  return { v: 3, events: out, drives, scores, home, away, abbr: Object.fromEntries(abbrOf), yards: yardsOf, nonOff };
 }
 
 /**
@@ -221,7 +293,7 @@ export async function buildPlays(
     const file = join(dataDir, `pbp-${season}-${sp}-${g.id}.json`);
     let game: ParsedGame | null = null;
     if (g.state === 'final' && existsSync(file)) {
-      try { const v = JSON.parse(readFileSync(file, 'utf8')); game = v?.v === 2 && Array.isArray(v.events) ? v : null; } catch { game = null; }
+      try { const v = JSON.parse(readFileSync(file, 'utf8')); game = v?.v === 3 && Array.isArray(v.events) ? v : null; } catch { game = null; }
     }
     if (!game) {
       try { game = parsePlays(await fetchSummary(g.id)); } catch { continue; }
@@ -261,7 +333,7 @@ export async function buildPlays(
       const oppIsHome = opp === game.home;
       const pa: [number, number][] = [[0, 0]];
       for (const [el, h, a] of game.scores) { const v = oppIsHome ? h : a; if (v !== pa[pa.length - 1][1]) pa.push([el, v]); }
-      const allowed = pa[pa.length - 1][1], yards = game.yards[opp] ?? 0;
+      const allowed = Math.max(0, pa[pa.length - 1][1] - (game.nonOff[opp] ?? 0)), yards = game.yards[opp] ?? 0;
       defense[r.id] = {
         opp: game.abbr[opp] ?? '', drives: game.drives.filter((d) => d.team === opp).map(({ team: _t, ...d }) => d), pa, allowed, yards,
         tierPts: { pa: scoreDst({ [tierStat(PA_TIERS, allowed)]: 1 }), ya: scoreDst({ [tierStat(YA_TIERS, yards)]: 1 }) },

@@ -651,3 +651,7 @@ td .down { color: var(--bad); font-weight: 700; }
 .gv-xp { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-weight: 800; }
 .gv-xp .up { color: var(--good); } .gv-xp .down { color: var(--bad); }
 .pl-axis.up { fill: var(--good); } .pl-axis.down { fill: var(--bad); }
+.gv-drv { fill: var(--text-2); font-size: 11.5px; font-weight: 600; }
+.gv-xpdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.gv-xpdot.up { background: var(--good); } .gv-xpdot.down { background: var(--bad); }
+.gv-legend b.up { color: var(--good); margin-right: 4px; }
