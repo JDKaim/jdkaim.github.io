@@ -40,7 +40,7 @@ function App() {
   else if (tab === 'whatif') body = <WhatIf s={s} />;
   else if (tab === 'plays') body = <BigPlaysPage s={s} history={history} />;
   else if (tab === 'accuracy') body = <Accuracy s={s} />;
-  else if (tab === 'season') body = <Season s={s} tab={route[1]} />;
+  else if (tab === 'season') body = <Season s={s} tab={route[1]} rest={route.slice(2)} />;
   else if (tab === 'recap') body = <Recap s={s} week={route[1] ? Number(route[1]) : undefined} />;
   else if (tab === 'nfl' && route[1]) body = <NflGamePage s={s} id={Number(route[1])} />;
   else if (tab === 'nfl') body = <NflGames s={s} />;

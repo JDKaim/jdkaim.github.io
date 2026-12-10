@@ -115,12 +115,12 @@ function PickupRow({ p, s, share }: { p: ReviewPickup; s: LeagueState; share?: b
         <span class="muted small">{p.player.pos} · {teams.get(p.team)?.name} · {p.kind} add, week {p.week}{p.droppedBy ? ` · dropped by ${teams.get(p.droppedBy)?.name}` : ''}</span>
         <span class="muted small">started {p.starts} of {p.weeks} weeks for {pts(p.pts)} pts{p.until ? ` · let go after week ${p.until}` : ''}</span>
       </div>
-      <div class="sr-end">{share && <ShareButton slug={`pickup-${p.player.id}-${p.team}`} />}<Por v={p.por} big /><Grade g={gradeOf(p.por)} /></div>
+      <div class="sr-end">{share && <ShareButton slug={`pickup-${Math.abs(p.player.id)}-${p.team}`} />}<Por v={p.por} big /><Grade g={gradeOf(p.por)} /></div>
     </div>
   );
 }
 
-function DraftRow({ d, s, share }: { d: ReviewDraftPick; s: LeagueState; share?: boolean }) {
+function DraftRow({ d, s, share, kind = 'steal' }: { d: ReviewDraftPick; s: LeagueState; share?: boolean; kind?: 'steal' | 'bust' }) {
   const teams = teamMap(s);
   return (
     <div class="sr-row">
@@ -130,7 +130,7 @@ function DraftRow({ d, s, share }: { d: ReviewDraftPick; s: LeagueState; share?:
         <span class="muted small">pick {d.pick} (round {d.round}) by {teams.get(d.team)?.name}</span>
         <span class="small">drafted <b>{d.player.pos}{d.posPick}</b> → finished <b>{d.finish ? `${d.player.pos}${d.finish}` : '–'}</b><span class="muted"> · {pts(d.total)} pts{d.espnRank ? ` · ESPN preseason #${d.espnRank}` : ''}</span></span>
       </div>
-      <div class="sr-end">{share && <ShareButton slug={`steal-${d.player.id}`} />}<Por v={d.vsSlot} big /><Grade g={gradeOf(d.vsSlot, 4)} /></div>
+      <div class="sr-end">{share && <ShareButton slug={`${kind}-${Math.abs(d.player.id)}`} />}<Por v={d.vsSlot} big /><Grade g={gradeOf(d.vsSlot, 4)} /></div>
     </div>
   );
 }
@@ -160,12 +160,16 @@ function bestLineup(players: Rp[], slots: Record<string, number>) {
   return { pts: start.reduce((a, p) => a + p.ros, 0), start };
 }
 
-function Calculator({ r, s }: { r: SeasonReview; s: LeagueState }) {
+function Calculator({ r, s, init }: { r: SeasonReview; s: LeagueState; init: string[] }) {
   const teams = teamMap(s);
   const ids = [...new Set(r.rostered.map((p) => p.team))].sort((a, b) => (teams.get(a)?.name ?? '').localeCompare(teams.get(b)?.name ?? ''));
-  const [ta, setTa] = useState(ids[0]);
-  const [tb, setTb] = useState(ids[1]);
-  const [pick, setPick] = useState<Set<number>>(new Set());
+  // A shared link carries the trade: #/season/calc/<team>-<team>/<player,player...>.
+  const [ia, ib] = (init[0] ?? '').split('-').map(Number);
+  const [ta, setTa] = useState(ids.includes(ia) ? ia : ids[0]);
+  const [tb, setTb] = useState(ids.includes(ib) && ib !== ia ? ib : ids.find((x) => x !== (ids.includes(ia) ? ia : ids[0])) ?? ids[1]);
+  const [pick, setPick] = useState<Set<number>>(() => new Set((init[1] ?? '').split(',').map(Number).filter((x) => Number.isInteger(x) && x !== 0)));
+  const hash = `#/season/calc/${ta}-${tb}/${[...pick].join(',')}`;
+  useEffect(() => { if (location.hash !== hash) history.replaceState(null, '', hash); }, [hash]);
   const toggle = (id: number) => { const n = new Set(pick); n.has(id) ? n.delete(id) : n.add(id); setPick(n); };
   const ORDER = ['QB', 'RB', 'WR', 'TE', 'K', 'D/ST'];
   const roster = (t: number) => r.rostered.filter((p) => p.team === t).sort((a, b) => ORDER.indexOf(a.pos) - ORDER.indexOf(b.pos) || b.ros - a.ros);
@@ -203,6 +207,7 @@ function Calculator({ r, s }: { r: SeasonReview; s: LeagueState }) {
       </div>
       {ready ? (
         <div class="card sr-verdict">
+          <div class="sr-share-row"><ShareButton slug="calc" hash={hash} label="Share this trade" /></div>
           {[[ta, sa, outB] as const, [tb, sb, outA] as const].map(([t, x, got]) => (
             <div key={t} class="sr-vrow">
               <div class="sr-team"><TeamLogo team={teams.get(t)} size={26} /><b>{teams.get(t)?.name}</b></div>
@@ -218,7 +223,7 @@ function Calculator({ r, s }: { r: SeasonReview; s: LeagueState }) {
   );
 }
 
-export function Season({ s, tab }: { s: LeagueState; tab?: string }) {
+export function Season({ s, tab, rest = [] }: { s: LeagueState; tab?: string; rest?: string[] }) {
   const r = useReview(s.season, s.updatedAt);
   const t: Tab = (TABS.find(([k]) => k === tab)?.[0]) ?? 'office';
   const teams = teamMap(s);
@@ -244,14 +249,14 @@ export function Season({ s, tab }: { s: LeagueState; tab?: string }) {
           <div class="sr-list">{tradeSlugs(r.trades).map((slug, k) => [r.trades[k], slug] as const).reverse().map(([x, slug]) => <TradeCard key={slug} t={x} s={s} through={r.through} slug={slug} />)}</div>
         </Section>
       )}
-      {t === 'calc' && <Calculator r={r} s={s} />}
+      {t === 'calc' && <Calculator r={r} s={s} init={rest} />}
       {t === 'pickups' && (
         <>
           <Section title="Best pickups" sub="Waiver and free-agent adds, by points added in the lineup while on the team.">
             <div class="card">{pick.slice(0, 12).map((p, k) => <PickupRow key={k} p={p} s={s} share={k < 8} />)}</div>
           </Section>
           <Section title="Pickups that hurt" sub="Adds whose starts came in under a replacement-level starter.">
-            <div class="card">{pick.slice(-5).reverse().filter((p) => p.por < 0).map((p, k) => <PickupRow key={k} p={p} s={s} />)}</div>
+            <div class="card">{pick.slice(-5).reverse().filter((p) => p.por < 0).map((p, k) => <PickupRow key={k} p={p} s={s} share />)}</div>
           </Section>
         </>
       )}
@@ -261,7 +266,7 @@ export function Season({ s, tab }: { s: LeagueState; tab?: string }) {
             <div class="card">{draft.slice(0, 10).map((d, k) => <DraftRow key={d.pick} d={d} s={s} share={k < 5} />)}</div>
           </Section>
           <Section title="Busts" sub="The other end: injuries count, because a missed game is a game of replacement-level points.">
-            <div class="card">{draft.slice(-10).reverse().map((d) => <DraftRow key={d.pick} d={d} s={s} />)}</div>
+            <div class="card">{draft.slice(-10).reverse().map((d, k) => <DraftRow key={d.pick} d={d} s={s} share={k < 5} kind="bust" />)}</div>
           </Section>
           <Section title="Undrafted gems" sub="The best players nobody drafted, and who has them now.">
             <div class="card">

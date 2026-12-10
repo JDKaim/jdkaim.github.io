@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Section, TeamLogo } from '../components';
+import { Section, ShareButton, TeamLogo } from '../components';
 import { dataUrl, pct, playerHref, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
 import type { GamePlay, SwingEvent } from '../../../server/src/types';
 
@@ -58,6 +58,7 @@ function PlayRow({ it, s, play }: { it: Item; s: LeagueState; play: GamePlay | n
         <div class="bp-head">
           <span class="bp-name" onClick={(ev) => { ev.preventDefault(); location.hash = playerHref(e.playerId); }}>{e.name}</span>
           <span class={`bp-pts ${e.points >= 0 ? 'up' : 'down'}`}>{e.points >= 0 ? '+' : '−'}{pts(Math.abs(e.points))} fantasy pts</span>
+          <ShareButton slug={`play-${Math.floor(e.t / 1000)}-${Math.abs(e.playerId)}`} />
           <span class="muted small bp-time">{new Date(e.t).toLocaleTimeString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>
         </div>
         {play && <div class="bp-play muted small">Q{play.q} {play.clk} · {play.text}</div>}

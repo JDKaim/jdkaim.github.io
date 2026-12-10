@@ -1,4 +1,4 @@
-import { LineChart, MatchupCard, Section, TeamLogo, seedColor } from '../components';
+import { LineChart, MatchupCard, Section, ShareButton, TeamLogo, seedColor } from '../components';
 import { RootingPanel } from './Rooting';
 import { LineupHelper } from './Lineup';
 import { american, pct, pts, teamMap, type HistoryPoint, type LeagueState } from '../lib';
@@ -24,7 +24,7 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
         <TeamLogo team={t} size={120} />
         <div>
           <span class="eyebrow">#{t.seed} seed · {playoff ? 'Playoffs' : 'Consolation ladder'}</span>
-          <h1>{t.name}</h1>
+          <div class="share-head"><h1>{t.name}</h1><ShareButton slug={`team-${t.id}`} /></div>
           <p class="muted">{t.wins}-{t.losses}{t.ties ? `-${t.ties}` : ''} · {pts(t.pointsFor)} points for · {pts(t.pointsAgainst)} against</p>
         </div>
       </div>

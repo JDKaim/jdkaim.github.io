@@ -1,4 +1,4 @@
-import { Bar, LineChart, MatchupCard, Section, TeamLogo, SERIES } from '../components';
+import { Bar, LineChart, MatchupCard, SERIES, Section, ShareButton, TeamLogo } from '../components';
 import { american, pct, pctRest, pts, teamMap, type HistoryPoint, type LeagueState, type Team } from '../lib';
 import type { PairingOdds } from '../../../server/src/types';
 import { PairRow } from './Odds';
@@ -53,7 +53,7 @@ export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[]
       <div class="hero toilet-hero">
         <div class="hero-text">
           <span class="eyebrow">🚽 The Toilet Bowl</span>
-          <h1>Race to the bottom</h1>
+          <div class="share-head"><h1>Race to the bottom</h1><ShareButton slug="toilet" /></div>
           <p class="lead">
             Weeks 14–15 are a fixed consolation ladder: winners move up, losers move down. Then the two worst records through Week 15 (points for breaks ties) meet in a two-week aggregate. Lowest combined score takes the punishment.
           </p>

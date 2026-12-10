@@ -1,4 +1,4 @@
-import { Bar, LineChart, Section, SplitBar, TeamLogo, seedColor } from '../components';
+import { Bar, LineChart, Section, ShareButton, SplitBar, TeamLogo, seedColor } from '../components';
 import { american, pct, pctRest, teamMap, type HistoryPoint, type LeagueState } from '../lib';
 import type { PairingOdds } from '../../../server/src/types';
 
@@ -25,7 +25,7 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
   return (
     <>
       <div class="page-head">
-        <h1>Title odds</h1>
+        <div class="share-head"><h1>Title odds</h1><ShareButton slug="odds" /></div>
         <p class="lead">Every number here comes from {s.sim.runs.toLocaleString()} simulated playoffs, re-run every five minutes with live scores.</p>
       </div>
 

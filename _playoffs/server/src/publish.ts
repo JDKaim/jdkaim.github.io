@@ -261,9 +261,9 @@ async function main() {
   // Share pages with their own link previews (a matchup, a trade, a big game).
   try {
     const t1 = Date.now();
-    const shares = buildShares(s, review, recapBodies);
-    const drawn = writeShares(shares, OUT_DIR, join(DATA_DIR, 'share'), SITE_URL || 'http://localhost:4173', ASSETS_DIR, CSP);
-    console.log(`share pages: ${shares.length} (${drawn} pictures drawn in ${Date.now() - t1}ms)`);
+    const shares = buildShares({ s, review, recaps: recapBodies, history: history!, plays: store.plays?.byPlayer ?? null });
+    const r = await writeShares(shares, OUT_DIR, join(DATA_DIR, 'share'), SITE_URL || 'http://localhost:4173', ASSETS_DIR, CSP);
+    console.log(`share pages: ${shares.length} (${r.drawn} pictures drawn, ${r.fetched} fetched, in ${Date.now() - t1}ms)`);
   } catch (e) {
     console.warn('share pages skipped:', (e as Error).message);
   }

@@ -347,14 +347,14 @@ const loadShares = () => (shareIndex ??= fetch(`data/share.json?v=${Math.floor(D
  * Shares a link whose preview shows this item (falls back to the current page's link). Uses the phone's share sheet
  * where there is one, else copies the link.
  */
-export function ShareButton({ slug, title, label = 'Share' }: { slug: string; title?: string; label?: string }) {
+export function ShareButton({ slug, title, label = 'Share', hash }: { slug: string; title?: string; label?: string; hash?: string }) {
   const [has, setHas] = useState(false);
   const [done, setDone] = useState('');
   useEffect(() => { let alive = true; loadShares().then((x) => alive && setHas(Object.prototype.hasOwnProperty.call(x, slug))); return () => { alive = false; }; }, [slug]);
   const go = async (e: Event) => {
     e.preventDefault(); e.stopPropagation();
     const base = location.href.split('#')[0].replace(/[^/]*$/, '');
-    const url = has && /^[a-z0-9-]+$/.test(slug) ? `${base}s/${slug}.html` : location.href;
+    const url = has && /^[a-z0-9-]+$/.test(slug) ? `${base}s/${slug}.html${hash && /^#\/[\w/,-]*$/.test(hash) ? hash : ''}` : location.href;
     try {
       if (navigator.share) { await navigator.share({ url, title }); return; }
       await navigator.clipboard.writeText(url);

@@ -46,10 +46,10 @@ export class Canvas {
     while (t.length > 1 && this.width(f, t + '…') > max) t = t.slice(0, -1);
     return t.trimEnd() + '…';
   }
-  /** Draws text with its top-left at (x, y); align right if right is set. */
-  text(f: Font, s: string, x: number, y: number, c: RGB, opts: { max?: number; right?: boolean } = {}) {
+  /** Draws text with its top-left at (x, y); align right if right is set, or centered on x if center is set. */
+  text(f: Font, s: string, x: number, y: number, c: RGB, opts: { max?: number; right?: boolean; center?: boolean } = {}) {
     const str = opts.max ? this.fit(f, s, opts.max) : s;
-    let pen = opts.right ? x - this.width(f, str) : x;
+    let pen = opts.right ? x - this.width(f, str) : opts.center ? x - this.width(f, str) / 2 : x;
     for (const ch of str) {
       const [off, w, adv] = f.glyphs[ch] ?? f.glyphs['?'];
       const x0 = Math.round(pen) - 2;
@@ -59,6 +59,40 @@ export class Canvas {
       }
       pen += adv;
     }
+  }
+}
+
+/** Fills a circle (anti-aliased edge). */
+export function circle(c: Canvas, cx: number, cy: number, r: number, col: RGB, a = 1) {
+  for (let y = Math.floor(cy - r - 1); y <= Math.ceil(cy + r + 1); y++) for (let x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x++) {
+    const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+    const cov = Math.max(0, Math.min(1, r - d + 0.5));
+    if (cov > 0) c.blend(x, y, col, a * cov);
+  }
+}
+
+/**
+ * Draws an RGBA picture scaled to cover a size x size square at (x, y), clipped to a circle (or a rounded square
+ * when round is false). Sampled 3x3 per pixel, so downscaled photos stay smooth.
+ */
+export function picture(c: Canvas, img: { w: number; h: number; px: Buffer }, x: number, y: number, size: number, opts: { round?: boolean; focusY?: number } = {}) {
+  const round = opts.round ?? true;
+  const s = Math.max(size / img.w, size / img.h);
+  const ox = (img.w * s - size) / 2, oy = (img.h * s - size) * (opts.focusY ?? 0.5);
+  const r = size / 2;
+  for (let yy = 0; yy < size; yy++) for (let xx = 0; xx < size; xx++) {
+    const d = Math.hypot(xx + 0.5 - r, yy + 0.5 - r);
+    const mask = round ? Math.max(0, Math.min(1, r - d + 0.5)) : 1;
+    if (mask <= 0) continue;
+    let R = 0, G = 0, B = 0, A = 0;
+    for (let sy = 0; sy < 3; sy++) for (let sx = 0; sx < 3; sx++) {
+      const u = Math.min(img.w - 1, Math.max(0, Math.floor((xx + (sx + 0.5) / 3 + ox) / s)));
+      const v = Math.min(img.h - 1, Math.max(0, Math.floor((yy + (sy + 0.5) / 3 + oy) / s)));
+      const o = (v * img.w + u) * 4, al = img.px[o + 3] / 255;
+      R += img.px[o] * al; G += img.px[o + 1] * al; B += img.px[o + 2] * al; A += al;
+    }
+    if (A <= 0) continue;
+    c.blend(Math.round(x + xx), Math.round(y + yy), [R / A, G / A, B / A], (A / 9) * mask);
   }
 }
 
