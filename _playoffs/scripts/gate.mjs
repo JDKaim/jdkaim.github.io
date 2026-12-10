@@ -1,14 +1,16 @@
 // Decides whether a scheduled run should publish, from the live site's data/meta.json, before anything is installed.
 //   node scripts/gate.mjs https://www.jdkaim.com/playoffs   -> writes run=true|false to $GITHUB_OUTPUT
 // Publishes during NFL game windows (every run), otherwise once the data is about an hour old, and once a day
-// after the season is decided. Anything other than a scheduled run (a push, a manual run) always publishes.
+// after the season is decided. Anything other than a scheduled or timer run (a push, a manual run) always publishes.
 import { appendFileSync } from 'node:fs';
 
 const MIN = 60_000;
 const site = (process.argv[2] ?? '').replace(/\/+$/, '');
 
 async function decide() {
-  if (process.env.GITHUB_EVENT_NAME && process.env.GITHUB_EVENT_NAME !== 'schedule') return [true, `${process.env.GITHUB_EVENT_NAME} run`];
+  // The external timer (cron-job.org) dispatches with inputs.timer=true; treat that like a scheduled run.
+  const scheduled = process.env.GITHUB_EVENT_NAME === 'schedule' || process.env.TIMER === 'true';
+  if (process.env.GITHUB_EVENT_NAME && !scheduled) return [true, `${process.env.GITHUB_EVENT_NAME} run`];
   let meta;
   try {
     const r = await fetch(`${site}/data/meta.json?v=${Date.now()}`, { signal: AbortSignal.timeout(15_000) });

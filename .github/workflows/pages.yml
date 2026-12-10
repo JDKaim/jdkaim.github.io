@@ -8,6 +8,11 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      timer:
+        description: 'Treat as a scheduled run (set by the external 5-minute timer)'
+        type: boolean
+        default: false
   schedule:
     # Off the top of the hour, when GitHub's scheduler is busiest and delays runs the most.
     - cron: '2-57/5 * * * *'
@@ -40,6 +45,8 @@ jobs:
 
       - name: Decide whether to publish
         id: gate
+        env:
+          TIMER: ${{ inputs.timer }}
         run: node _playoffs/scripts/gate.mjs "$SITE_URL"
 
   build:
