@@ -33,11 +33,21 @@ const Por = ({ v, big }: { v: number; big?: boolean }) => (
   <span class={`sr-por ${v > 0.05 ? 'up' : v < -0.05 ? 'down' : ''} ${big ? 'big' : ''}`}>{v > 0.05 ? '+' : v < -0.05 ? '−' : ''}{pts(Math.abs(v))}</span>
 );
 
+/** A D/ST's NFL team from its name ("Vikings D/ST"); the build does the same for the share cards (server/src/share.ts). */
+const NICK: Record<string, string> = {
+  Cardinals: 'ari', Falcons: 'atl', Ravens: 'bal', Bills: 'buf', Panthers: 'car', Bears: 'chi', Bengals: 'cin', Browns: 'cle', Cowboys: 'dal', Broncos: 'den',
+  Lions: 'det', Packers: 'gb', Texans: 'hou', Colts: 'ind', Jaguars: 'jax', Chiefs: 'kc', Raiders: 'lv', Chargers: 'lac', Rams: 'lar', Dolphins: 'mia',
+  Vikings: 'min', Patriots: 'ne', Saints: 'no', Giants: 'nyg', Jets: 'nyj', Eagles: 'phi', Steelers: 'pit', '49ers': 'sf', Seahawks: 'sea', Buccaneers: 'tb',
+  Titans: 'ten', Commanders: 'wsh',
+};
+
 function Shot({ p }: { p: ReviewPlayer }) {
   const [broken, setBroken] = useState(false);
+  const dst = p.pos === 'D/ST' ? NICK[p.name.replace(/\s*D\/ST$/, '')] : undefined;
+  const src = dst ? `https://a.espncdn.com/i/teamlogos/nfl/500/${dst}.png` : p.id > 0 ? `https://a.espncdn.com/i/headshots/nfl/players/full/${p.id}.png` : '';
   return (
-    <span class="sr-shot">
-      {p.id > 0 && !broken ? <img src={`https://a.espncdn.com/i/headshots/nfl/players/full/${p.id}.png`} width={40} height={40} alt="" loading="lazy" onError={() => setBroken(true)} />
+    <span class={`sr-shot${dst ? ' dst' : ''}`}>
+      {src && !broken ? <img src={src} width={40} height={40} alt="" loading="lazy" onError={() => setBroken(true)} />
         : <span>{p.pos === 'D/ST' ? 'DST' : p.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}</span>}
     </span>
   );
