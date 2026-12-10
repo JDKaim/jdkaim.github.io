@@ -594,7 +594,7 @@ td .down { color: var(--bad); font-weight: 700; }
 .lh-move:last-of-type { border-bottom: 0; }
 .lh-swap { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .lh-swap > div { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lh-tag { display: inline-block; width: 42px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
+.lh-tag { display: inline-block; width: 22px; font-size: 13px; line-height: 22px; }
 .lh-tag.in { color: var(--good); }
 .lh-tag.out { color: var(--bad); }
 .lh-gain { flex: none; text-align: right; display: grid; font-variant-numeric: tabular-nums; }
@@ -640,4 +640,4 @@ td .down { color: var(--bad); font-weight: 700; }
 .lh-who .small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lh-swap > div { white-space: normal; }
 .lh-swap > div > .lh-tag { vertical-align: top; }
-.lh-who { display: inline-block; max-width: calc(100% - 46px); vertical-align: top; }
+.lh-who { display: inline-block; max-width: calc(100% - 26px); vertical-align: top; }

@@ -18,8 +18,8 @@ function Move({ m }: { m: LineupMove }) {
   return (
     <div class="lh-move">
       <div class="lh-swap">
-        <div><span class="lh-tag in">Start</span><Who p={m.in} /></div>
-        <div>{m.out ? <><span class="lh-tag out">Sit</span><Who p={m.out} /></> : <span class="muted small">in an empty slot</span>}</div>
+        <div><span class="lh-tag in" title="Start" aria-label="Start">▲</span><Who p={m.in} /></div>
+        <div>{m.out ? <><span class="lh-tag out" title="Sit" aria-label="Sit">▼</span><Who p={m.out} /></> : <span class="muted small">in an empty slot</span>}</div>
       </div>
       <div class="lh-gain">
         <b class={m.win >= 0 ? 'up' : 'down'}>{signedPct(m.win)}</b>
