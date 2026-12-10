@@ -13,6 +13,8 @@ import { snapName } from './ours.js';
 import { buildScorecard, freezePregame, type Pregame } from './scorecard.js';
 import { ogSummary, renderOg, settled } from './og.js';
 import { stopSimulationWorker } from './worker.js';
+import { buildReview } from './review.js';
+import { fetchDraft, fetchPoolRanks, fetchRosters, fetchSettings, fetchTransactions } from './espn.js';
 import type { HistoryPoint, LeagueState, SwingEvent } from './types.js';
 
 const { values: args } = parseArgs({ options: { out: { type: 'string' }, site: { type: 'string' } } });
@@ -230,6 +232,25 @@ async function main() {
     }
   } catch (e) {
     console.warn('scorecard skipped:', (e as Error).message);
+  }
+  // The season review (trades, pickups, draft): rebuilt every 6 hours or when a week finishes, else republished.
+  try {
+    const name = `review-${cfg.season}.json`, file = join(DATA_DIR, name);
+    let body = existsSync(file) ? readFileSync(file, 'utf8') : await fromSite(`data/${name}`).catch(() => null);
+    const old = body ? parseOr<{ built?: number; through?: number; season?: number } | null>(body, null) : null;
+    const through = s.currentScoringPeriod - 1;
+    if (!old || old.season !== cfg.season || old.through !== through || Date.now() - (old.built ?? 0) > 6 * 3600_000) {
+      const r = await buildReview({
+        settings: () => fetchSettings(cfg), draft: () => fetchDraft(cfg), transactions: (sp) => fetchTransactions(cfg, sp),
+        rosters: (sp) => fetchRosters(cfg, sp), pool: () => fetchPoolRanks(cfg, s.currentScoringPeriod),
+      }, DATA_DIR, cfg.season, s.currentScoringPeriod);
+      body = JSON.stringify(r);
+      console.log(`review built: ${r.trades.length} trades, ${r.pickups.length} pickups`);
+    }
+    writeFileSync(file, body!);
+    writeFileSync(join(DATA_OUT, name), body!);
+  } catch (e) {
+    console.warn('review skipped:', (e as Error).message);
   }
   writeFileSync(join(DATA_OUT, 'meta.json'), JSON.stringify(meta));
   writeFileSync(join(DATA_OUT, 'og.png'), renderOg(s, ASSETS_DIR));

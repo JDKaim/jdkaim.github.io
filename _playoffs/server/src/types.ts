@@ -402,3 +402,53 @@ export interface DefenseGame {
   /** The league's points-allowed tiers: [most points allowed in the tier, fantasy points]. */
   paTiers: [number, number][];
 }
+
+// ---- Season review (trades, pickups, draft) ----
+export interface ReviewPlayer { id: number; name: string; pos: string; pro: number }
+/** Points over replacement a player put in a team's starting lineup ("por"), with raw started points and weeks. */
+export interface ReviewValue { por: number; pts: number; starts: number; weeks: number }
+export interface ReviewPickup extends ReviewValue {
+  player: ReviewPlayer;
+  team: number;
+  /** First week on the roster. */
+  week: number;
+  kind: 'waiver' | 'free agent';
+  /** Last week on the roster, or null if still there. */
+  until: number | null;
+  /** The team that dropped him before this pickup, if any. */
+  droppedBy: number | null;
+}
+export interface ReviewTradeSide { team: number; got: (ReviewValue & { player: ReviewPlayer; until: number | null })[]; por: number }
+/** One trade, or deals in the same week that share a team (sides: every team involved). */
+export interface ReviewTrade { week: number; sides: ReviewTradeSide[] }
+export interface ReviewDraftPick {
+  player: ReviewPlayer;
+  team: number;
+  pick: number;
+  round: number;
+  /** Order he went among his position in this draft (RB1, RB2...). */
+  posPick: number;
+  espnRank: number | null;
+  /** Where he ranks at his position in season points. */
+  finish: number | null;
+  total: number;
+  gp: number;
+  /** Season points over replacement (all weeks, any team). */
+  por: number;
+  /** por minus what the player who finished at his draft slot (same position) produced. */
+  vsSlot: number;
+}
+export interface ReviewTeam { team: number; draft: number; pickups: number; trades: number; moves: number }
+export interface SeasonReview {
+  season: number;
+  /** Last finished week counted. */
+  through: number;
+  built: number;
+  /** Replacement points per game by position. */
+  replacement: Record<string, number>;
+  trades: ReviewTrade[];
+  pickups: ReviewPickup[];
+  draft: ReviewDraftPick[];
+  gems: { player: ReviewPlayer; por: number; total: number; finish: number | null; team: number | null }[];
+  teams: ReviewTeam[];
+}

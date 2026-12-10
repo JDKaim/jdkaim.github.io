@@ -655,3 +655,25 @@ td .down { color: var(--bad); font-weight: 700; }
 .gv-xpdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
 .gv-xpdot.up { background: var(--good); } .gv-xpdot.down { background: var(--bad); }
 .gv-legend b.up { color: var(--good); margin-right: 4px; }
+
+/* Season review */
+.sr-tabs { margin-top: 4px; }
+.sr-por { font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sr-por.up { color: var(--good); }
+.sr-por.down { color: var(--bad); }
+.sr-por.big { font-size: 17px; font-weight: 800; }
+.sr-team { display: inline-flex; gap: 8px; align-items: center; min-width: 0; }
+.sr-team b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr-shot { width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--card-2); overflow: hidden; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: var(--text-2); }
+.sr-shot img { width: 40px; height: 40px; object-fit: cover; }
+.sr-row { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid #1c2430; min-width: 0; }
+.sr-row:last-child { border-bottom: 0; }
+.sr-who { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.sr-list { display: grid; gap: 12px; }
+.sr-trade-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 10px; }
+.sr-sides { display: grid; gap: 12px; }
+.sr-side { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.sr-side.win { border-color: var(--good); }
+.sr-got { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.sr-sum { margin-top: 4px; text-align: right; font-size: 13px; color: var(--text-2); }
+@media (max-width: 640px) { .sr-sides { grid-template-columns: 1fr !important; } .sr-hide-sm { display: none; } }

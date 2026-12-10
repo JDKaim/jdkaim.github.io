@@ -11,6 +11,7 @@ import { NflGamePage, NflGames } from './pages/Nfl';
 import { PlayerPage } from './pages/Player';
 import { BigPlaysPage } from './pages/BigPlays';
 import { Accuracy } from './pages/Accuracy';
+import { Season } from './pages/Season';
 import './styles.css';
 
 const MIN = 60_000;
@@ -39,6 +40,7 @@ function App() {
   else if (tab === 'whatif') body = <WhatIf s={s} />;
   else if (tab === 'plays') body = <BigPlaysPage s={s} history={history} />;
   else if (tab === 'accuracy') body = <Accuracy s={s} />;
+  else if (tab === 'season') body = <Season s={s} tab={route[1]} />;
   else if (tab === 'recap') body = <Recap s={s} week={route[1] ? Number(route[1]) : undefined} />;
   else if (tab === 'nfl' && route[1]) body = <NflGamePage s={s} id={Number(route[1])} />;
   else if (tab === 'nfl') body = <NflGames s={s} />;
@@ -58,6 +60,7 @@ function App() {
           <a href="#/nfl" class={tab === 'nfl' ? 'active' : ''}>NFL</a>
           <a href="#/plays" class={tab === 'plays' ? 'active' : ''}>Plays</a>
           <a href="#/recap" class={tab === 'recap' ? 'active' : ''}>Recap</a>
+          <a href="#/season" class={tab === 'season' ? 'active' : ''}>Season</a>
           <a href="#/whatif" class={tab === 'whatif' ? 'active' : ''}>What if</a>
         </div>
         {s && (

@@ -133,3 +133,10 @@ export async function fetchImage(src: string, cfg: EspnConfig): Promise<Image | 
   }
   return null;
 }
+
+/** Season review inputs: the draft, one period's transactions, rosters with weekly points, and the player pool. */
+export const fetchSettings = (cfg: EspnConfig) => getJson(leagueUrl(cfg, ['mSettings', 'mTeam']), cfg);
+export const fetchDraft = (cfg: EspnConfig) => getJson(leagueUrl(cfg, ['mDraftDetail']), cfg);
+export const fetchTransactions = (cfg: EspnConfig, sp: number) => getJson(leagueUrl(cfg, ['mTransactions2'], `&scoringPeriodId=${sp}`), cfg);
+export const fetchPoolRanks = (cfg: EspnConfig, sp: number) =>
+  getJson(leagueUrl(cfg, ['kona_player_info'], `&scoringPeriodId=${sp}`), cfg, { players: { limit: 1500, sortPercOwned: { sortPriority: 1, sortAsc: false } } });
