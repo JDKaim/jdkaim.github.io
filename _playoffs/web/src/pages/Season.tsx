@@ -3,8 +3,20 @@ import { Section, TeamLogo } from '../components';
 import { dataUrl, pts, teamMap, type LeagueState } from '../lib';
 import type { ReviewDraftPick, ReviewPickup, ReviewPlayer, ReviewTrade, SeasonReview } from '../../../server/src/types';
 
-type Tab = 'office' | 'trades' | 'pickups' | 'draft';
-const TABS: [Tab, string][] = [['office', 'Front office'], ['trades', 'Trades'], ['pickups', 'Pickups'], ['draft', 'Draft']];
+type Tab = 'office' | 'trades' | 'calc' | 'pickups' | 'draft';
+const TABS: [Tab, string][] = [['office', 'Front office'], ['trades', 'Trades'], ['calc', 'Trade calculator'], ['pickups', 'Pickups'], ['draft', 'Draft']];
+
+const GRADES = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D', 'F'];
+const CUTS = [40, 25, 15, 8, 3, -3, -8, -15, -25, -40];
+/** A letter grade for points added, on a scale stretched by `unit` (1 for trades and pickups). */
+const gradeOf = (v: number, unit = 1) => GRADES[CUTS.findIndex((c) => v >= c * unit)] ?? 'F';
+/** A curve for ranking the 12 teams against each other: best gets an A+, worst an F. */
+const CURVE = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'F'];
+const curved = (rank: number, n: number) => CURVE[Math.min(CURVE.length - 1, Math.floor((rank / Math.max(1, n)) * CURVE.length))];
+function Grade({ g, title }: { g: string; title?: string }) {
+  const c = g === 'INC' ? 'inc' : g[0].toLowerCase();
+  return <span class={`sr-grade g-${c}`} title={title}>{g}</span>;
+}
 
 function useReview(season: number, updatedAt: number) {
   const [data, setData] = useState<SeasonReview | null | undefined>(undefined);
@@ -38,15 +50,16 @@ function Office({ r, s }: { r: SeasonReview; s: LeagueState }) {
     <Section title="Front office rankings" sub="Points each team's moves added to its starting lineups, above a replacement-level starter. Draft counts drafted players while they stayed on the team; trades are what came in minus what the other side got.">
       <div class="card table-wrap">
         <table class="table">
-          <thead><tr><th>Team</th><th class="num">Draft</th><th class="num">Pickups</th><th class="num">Trades</th><th class="num">Total</th></tr></thead>
+          <thead><tr><th>Team</th><th class="num">Draft</th><th class="num">Pickups</th><th class="num">Trades</th><th class="num">Total</th><th class="num">Grade</th></tr></thead>
           <tbody>
-            {rows.map((t) => (
+            {rows.map((t, k) => (
               <tr key={t.team}>
                 <td><span class="sr-team"><TeamLogo team={teams.get(t.team)} size={22} /><b>{teams.get(t.team)?.name ?? `Team ${t.team}`}</b></span></td>
                 <td class="num"><Por v={t.draft} /></td>
                 <td class="num"><Por v={t.pickups} /><span class="muted small"> ({t.moves})</span></td>
                 <td class="num"><Por v={t.trades} /></td>
                 <td class="num"><Por v={t.total} big /></td>
+                <td class="num"><Grade g={curved(k, rows.length)} /></td>
               </tr>
             ))}
           </tbody>
@@ -60,22 +73,26 @@ function TradeCard({ t, s, through }: { t: ReviewTrade; s: LeagueState; through:
   const teams = teamMap(s);
   const best = Math.max(...t.sides.map((x) => x.por));
   const second = [...t.sides.map((x) => x.por)].sort((a, b) => b - a)[1] ?? 0;
-  const winner = t.week > through ? null : t.sides.find((x) => x.por === best && best - second >= 1);
+  const early = t.week > through || t.sides.every((x) => x.got.every((g) => g.starts === 0));
+  const winner = early ? null : t.sides.find((x) => x.por === best && best - second >= 1);
   return (
     <div class="card sr-trade">
       <div class="sr-trade-head">
         <b>Before week {t.week}{t.sides.length > 2 ? ` · ${t.sides.length} teams` : ''}</b>
-        <span class="muted small">{t.week > through ? 'too soon to tell' : winner ? <>won by <b>{teams.get(winner.team)?.name}</b>, {pts(best - second)} pts</> : 'about even so far'}</span>
+        <span class="muted small">{early ? 'too soon to tell' : winner ? <>won by <b>{teams.get(winner.team)?.name}</b>, {pts(best - second)} pts</> : 'about even so far'}</span>
       </div>
       <div class="sr-sides" style={{ gridTemplateColumns: `repeat(${Math.min(3, t.sides.length)}, minmax(0, 1fr))` }}>
         {t.sides.map((x) => (
           <div key={x.team} class={`sr-side ${winner?.team === x.team ? 'win' : ''}`}>
-            <div class="sr-team"><TeamLogo team={teams.get(x.team)} size={24} /><b>{teams.get(x.team)?.name}</b></div>
+            <div class="sr-side-head">
+              <div class="sr-team"><TeamLogo team={teams.get(x.team)} size={24} /><b>{teams.get(x.team)?.name}</b></div>
+              <Grade g={early ? 'INC' : gradeOf(x.por - t.sides.filter((o) => o !== x).reduce((a, o) => a + o.por, 0) / Math.max(1, t.sides.length - 1))} title="Points added minus what the other side added" />
+            </div>
             <div class="muted small">got</div>
             {x.got.length ? x.got.map((g) => (
               <div class="sr-got" key={g.player.id}>
                 <Shot p={g.player} />
-                <div class="sr-who"><b>{g.player.name}</b><span class="muted small">{g.player.pos} · started {g.starts} of {g.weeks} wk{g.until ? `, gone after wk ${g.until}` : ''}</span></div>
+                <div class="sr-who"><b>{g.player.name}</b><span class="muted small">{g.player.pos} · {g.weeks ? `started ${g.starts} of ${g.weeks} wk${g.until ? `, gone after wk ${g.until}` : ''}` : 'moved on before playing for them'}</span></div>
                 <Por v={g.por} />
               </div>
             )) : <div class="muted small">nobody who stayed</div>}
@@ -97,7 +114,7 @@ function PickupRow({ p, s }: { p: ReviewPickup; s: LeagueState }) {
         <span class="muted small">{p.player.pos} · {teams.get(p.team)?.name} · {p.kind} add, week {p.week}{p.droppedBy ? ` · dropped by ${teams.get(p.droppedBy)?.name}` : ''}</span>
         <span class="muted small">started {p.starts} of {p.weeks} weeks for {pts(p.pts)} pts{p.until ? ` · let go after week ${p.until}` : ''}</span>
       </div>
-      <Por v={p.por} big />
+      <div class="sr-end"><Por v={p.por} big /><Grade g={gradeOf(p.por)} /></div>
     </div>
   );
 }
@@ -112,8 +129,80 @@ function DraftRow({ d, s }: { d: ReviewDraftPick; s: LeagueState }) {
         <span class="muted small">pick {d.pick} (round {d.round}) by {teams.get(d.team)?.name}</span>
         <span class="small">drafted <b>{d.player.pos}{d.posPick}</b> → finished <b>{d.finish ? `${d.player.pos}${d.finish}` : '–'}</b><span class="muted"> · {pts(d.total)} pts{d.espnRank ? ` · ESPN preseason #${d.espnRank}` : ''}</span></span>
       </div>
-      <Por v={d.vsSlot} big />
+      <div class="sr-end"><Por v={d.vsSlot} big /><Grade g={gradeOf(d.vsSlot, 4)} /></div>
     </div>
+  );
+}
+
+type Rp = SeasonReview['rostered'][number];
+const FLEXABLE = new Set(['RB', 'WR', 'TE']);
+/** The best starting lineup's rest-of-season points (ESPN's projection) from a set of players. */
+function bestLineup(players: Rp[], slots: Record<string, number>) {
+  const left = [...players].sort((a, b) => b.ros - a.ros);
+  const start: Rp[] = [];
+  for (const [pos, n] of Object.entries(slots)) {
+    if (pos === 'FLEX') continue;
+    for (let k = 0; k < n; k++) { const i = left.findIndex((p) => p.pos === pos); if (i >= 0) start.push(...left.splice(i, 1)); }
+  }
+  for (let k = 0; k < (slots.FLEX ?? 0); k++) { const i = left.findIndex((p) => FLEXABLE.has(p.pos)); if (i >= 0) start.push(...left.splice(i, 1)); }
+  return { pts: start.reduce((a, p) => a + p.ros, 0), start };
+}
+
+function Calculator({ r, s }: { r: SeasonReview; s: LeagueState }) {
+  const teams = teamMap(s);
+  const ids = [...new Set(r.rostered.map((p) => p.team))].sort((a, b) => (teams.get(a)?.name ?? '').localeCompare(teams.get(b)?.name ?? ''));
+  const [ta, setTa] = useState(ids[0]);
+  const [tb, setTb] = useState(ids[1]);
+  const [pick, setPick] = useState<Set<number>>(new Set());
+  const toggle = (id: number) => { const n = new Set(pick); n.has(id) ? n.delete(id) : n.add(id); setPick(n); };
+  const ORDER = ['QB', 'RB', 'WR', 'TE', 'K', 'D/ST'];
+  const roster = (t: number) => r.rostered.filter((p) => p.team === t).sort((a, b) => ORDER.indexOf(a.pos) - ORDER.indexOf(b.pos) || b.ros - a.ros);
+  const A = roster(ta), B = roster(tb);
+  const outA = A.filter((p) => pick.has(p.id)), outB = B.filter((p) => pick.has(p.id));
+  const ready = outA.length > 0 && outB.length > 0 && ta !== tb;
+  const side = (mine: Rp[], out: Rp[], inn: Rp[]) => {
+    const before = bestLineup(mine, r.lineup), after = bestLineup([...mine.filter((p) => !out.includes(p)), ...inn], r.lineup);
+    return { before: before.pts, after: after.pts, gain: after.pts - before.pts, starts: inn.filter((p) => after.start.includes(p)) };
+  };
+  const sa = side(A, outA, outB), sb = side(B, outB, outA);
+  const wk = Math.max(1, r.weeksLeft);
+  const choose = (setter: (v: number) => void) => (e: Event) => { setter(Number((e.currentTarget as HTMLSelectElement).value)); setPick(new Set()); };
+  const Col = ({ t, list, other, set }: { t: number; list: Rp[]; other: number; set: (v: number) => void }) => (
+    <div class="sr-side">
+      <select class="sr-select" value={t} onChange={choose(set)}>{ids.filter((x) => x !== other).map((x) => <option key={x} value={x}>{teams.get(x)?.name}</option>)}</select>
+      <div class="muted small">sends</div>
+      {list.map((p) => (
+        <label key={p.id} class={`sr-pick ${pick.has(p.id) ? 'on' : ''}`}>
+          <input type="checkbox" checked={pick.has(p.id)} onChange={() => toggle(p.id)} />
+          <span class="sr-pos">{p.pos}</span>
+          <span class="sr-pname">{p.name}{p.inj ? <span class="down small"> {p.inj.replace('_', ' ').toLowerCase()}</span> : null}</span>
+          <span class="muted small sr-ros" title="ESPN rest-of-season projection">{pts(p.ros)}</span>
+        </label>
+      ))}
+    </div>
+  );
+  return (
+    <Section title="Trade calculator" sub={`Pick players on both sides. It rebuilds each team's best starting lineup with ESPN's rest-of-season projections (${r.weeksLeft} weeks left, byes included) and grades the trade by how much it changes each team's lineup, so a backup QB adds nothing unless he'd start.`}>
+      <div class="card">
+        <div class="sr-sides sr-calc">
+          <Col t={ta} list={A} other={tb} set={setTa} />
+          <Col t={tb} list={B} other={ta} set={setTb} />
+        </div>
+      </div>
+      {ready ? (
+        <div class="card sr-verdict">
+          {[[ta, sa, outB] as const, [tb, sb, outA] as const].map(([t, x, got]) => (
+            <div key={t} class="sr-vrow">
+              <div class="sr-team"><TeamLogo team={teams.get(t)} size={26} /><b>{teams.get(t)?.name}</b></div>
+              <div class="small">gets {got.map((p) => p.name).join(', ')}{x.starts.length ? <span class="muted"> · would start {x.starts.map((p) => p.name).join(', ')}</span> : <span class="muted"> · nobody would start</span>}</div>
+              <div class="small muted">lineup {pts(x.before)} → {pts(x.after)} rest-of-season pts</div>
+              <div class="sr-end"><Por v={x.gain} big /><Grade g={gradeOf(x.gain / wk, 0.125)} /></div>
+            </div>
+          ))}
+          <p class="muted small">{Math.abs(sa.gain - sb.gain) < 2 ? 'About even for both lineups.' : `Better for ${teams.get(sa.gain > sb.gain ? ta : tb)?.name}, by ${pts(Math.abs(sa.gain - sb.gain))} rest-of-season points.`} A grade of B- or better means the team comes out ahead.</p>
+        </div>
+      ) : <div class="card muted small">Check at least one player on each side.</div>}
+    </Section>
   );
 }
 
@@ -143,6 +232,7 @@ export function Season({ s, tab }: { s: LeagueState; tab?: string }) {
           <div class="sr-list">{[...r.trades].reverse().map((x, k) => <TradeCard key={k} t={x} s={s} through={r.through} />)}</div>
         </Section>
       )}
+      {t === 'calc' && <Calculator r={r} s={s} />}
       {t === 'pickups' && (
         <>
           <Section title="Best pickups" sub="Waiver and free-agent adds, by points added in the lineup while on the team.">
@@ -175,14 +265,15 @@ export function Season({ s, tab }: { s: LeagueState; tab?: string }) {
           <Section title="Draft grades" sub="Each team's picks added up against their draft slots.">
             <div class="card table-wrap">
               <table class="table">
-                <thead><tr><th>Team</th><th>Best pick</th><th class="sr-hide-sm">Worst pick</th><th class="num">Vs slot</th></tr></thead>
+                <thead><tr><th>Team</th><th>Best pick</th><th class="sr-hide-sm">Worst pick</th><th class="num">Vs slot</th><th class="num">Grade</th></tr></thead>
                 <tbody>
-                  {byTeam.map((x) => (
+                  {byTeam.map((x, k) => (
                     <tr key={x.team}>
                       <td><span class="sr-team"><TeamLogo team={teams.get(x.team)} size={22} /><b>{teams.get(x.team)?.name}</b></span></td>
                       <td class="small">{x.best?.player.name} <Por v={x.best?.vsSlot ?? 0} /></td>
                       <td class="small sr-hide-sm">{x.worst?.player.name} <Por v={x.worst?.vsSlot ?? 0} /></td>
                       <td class="num"><Por v={x.sum} big /></td>
+                      <td class="num"><Grade g={curved(k, byTeam.length)} /></td>
                     </tr>
                   ))}
                 </tbody>

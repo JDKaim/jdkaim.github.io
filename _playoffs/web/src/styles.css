@@ -677,3 +677,26 @@ td .down { color: var(--bad); font-weight: 700; }
 .sr-got { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .sr-sum { margin-top: 4px; text-align: right; font-size: 13px; color: var(--text-2); }
 @media (max-width: 640px) { .sr-sides { grid-template-columns: 1fr !important; } .sr-hide-sm { display: none; } }
+.sr-grade { display: inline-grid; place-items: center; min-width: 30px; height: 24px; padding: 0 6px; border-radius: 7px; font-weight: 850; font-size: 13px; border: 1px solid currentColor; }
+.sr-grade.g-a { color: #2fd05a; background: rgba(10,172,35,0.14); }
+.sr-grade.g-b { color: #5fb0ff; background: rgba(51,140,237,0.14); }
+.sr-grade.g-c { color: #f2b84b; background: rgba(242,184,75,0.12); }
+.sr-grade.g-d { color: #f0894a; background: rgba(231,102,36,0.13); }
+.sr-grade.g-f { color: #ff7a7b; background: rgba(235,98,99,0.15); }
+.sr-grade.g-inc { color: var(--text-2); background: var(--card-2); }
+.sr-end { display: flex; gap: 10px; align-items: center; flex: none; }
+.sr-side-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
+.sr-calc { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sr-select { background: var(--card-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; font-weight: 700; width: 100%; }
+.sr-pick { display: flex; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 7px; cursor: pointer; min-width: 0; }
+.sr-pick:hover { background: var(--card-2); }
+.sr-pick.on { background: rgba(51,140,237,0.16); }
+.sr-pick input { accent-color: var(--accent); }
+.sr-pos { width: 34px; flex: none; font-size: 11px; font-weight: 800; color: var(--text-2); }
+.sr-pname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.sr-ros { font-variant-numeric: tabular-nums; }
+.sr-verdict { margin-top: 12px; display: grid; gap: 4px; }
+.sr-vrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid #1c2430; }
+.sr-vrow > .sr-team { grid-column: 1; }
+.sr-vrow > .small { grid-column: 1; }
+.sr-vrow > .sr-end { grid-column: 2; grid-row: 1 / span 3; }

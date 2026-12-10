@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import type { ReviewDraftPick, ReviewPlayer, ReviewPickup, ReviewTeam, ReviewTrade, SeasonReview } from './types.js';
 
 /** Bumped when the review's shape or method changes, so a cached copy is rebuilt. */
-export const REVIEW_V = 2;
+export const REVIEW_V = 3;
 
 const POS: Record<number, string> = { 1: 'QB', 2: 'RB', 3: 'WR', 4: 'TE', 5: 'K', 16: 'D/ST' };
 const BENCH = new Set([20, 21]); // bench, IR
@@ -28,7 +28,7 @@ export interface ReviewFetch {
   activity?: () => Promise<any>;
 }
 
-interface Info { name: string; pos: string; pro: number; total: number; gp: number; espnRank: number | null }
+interface Info { name: string; pos: string; pro: number; total: number; gp: number; espnRank: number | null; ros?: number; inj?: string }
 
 function compactRosters(raw: any, sp: number, info: Map<number, Info>): WeekRosters {
   const out: WeekRosters = {};
@@ -63,6 +63,8 @@ export async function buildReview(f: ReviewFetch, dataDir: string, season: numbe
       name: p.fullName ?? '', pos: POS[p.defaultPositionId] ?? '', pro: p.proTeamId ?? 0,
       total: Math.round((st?.appliedTotal ?? 0) * 10) / 10, gp: Number(st?.stats?.['210'] ?? 0),
       espnRank: p.draftRanksByRankType?.PPR?.rank ?? null,
+      ros: Math.round(((p.stats ?? []).find((s: any) => s.seasonId === season && s.statSourceId === 1 && s.statSplitTypeId === 0)?.appliedTotal ?? 0) * 10) / 10,
+      inj: p.injuryStatus && p.injuryStatus !== 'ACTIVE' ? String(p.injuryStatus) : undefined,
     });
   }
 
@@ -264,5 +266,16 @@ export async function buildReview(f: ReviewFetch, dataDir: string, season: numbe
     teams.push({ team: t, draft: Math.round(draftPor * 10) / 10, pickups: Math.round(pickPor * 10) / 10, trades: Math.round(tradeNet * 10) / 10, moves: pickups.filter((p) => p.team === t).length });
   }
 
-  return { v: REVIEW_V, season, through: csp - 1, built: Date.now(), replacement: repl, trades, pickups, draft, gems, teams };
+  // For the trade calculator: everyone on a roster now, with ESPN's rest-of-season projection and season pace.
+  const finalSp = Number(settings?.status?.finalScoringPeriod ?? 17);
+  const rostered: SeasonReview['rostered'] = [];
+  for (const [t, list] of Object.entries(weeks[csp] ?? {})) for (const [id] of list) {
+    const p = info.get(id);
+    if (!p?.pos) continue;
+    const g = p.pos === 'K' || p.pos === 'D/ST' ? done : p.gp || 0;
+    rostered.push({ ...player(id), team: Number(t), ros: p.ros ?? 0, ppg: g ? Math.round((p.total / g) * 10) / 10 : 0, ...(p.inj ? { inj: p.inj } : {}) });
+  }
+  const lineup: Record<string, number> = { QB: slots['0'] ?? 1, RB: slots['2'] ?? 2, WR: slots['4'] ?? 2, TE: slots['6'] ?? 1, FLEX: slots['23'] ?? 0, K: slots['17'] ?? 1, 'D/ST': slots['16'] ?? 1 };
+
+  return { v: REVIEW_V, season, through: csp - 1, weeksLeft: Math.max(0, finalSp - csp + 1), lineup, rostered, built: Date.now(), replacement: repl, trades, pickups, draft, gems, teams };
 }

@@ -452,4 +452,8 @@ export interface SeasonReview {
   draft: ReviewDraftPick[];
   gems: { player: ReviewPlayer; por: number; total: number; finish: number | null; team: number | null }[];
   teams: ReviewTeam[];
+  /** Weeks left including the current one, the league's starting slots, and every rostered player now. */
+  weeksLeft: number;
+  lineup: Record<string, number>;
+  rostered: (ReviewPlayer & { team: number; ros: number; ppg: number; inj?: string })[];
 }
