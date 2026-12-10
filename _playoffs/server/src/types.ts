@@ -395,7 +395,8 @@ export interface DefenseGame {
   /** Points allowed after each opponent score: [share of the game played, total]. */
   pa: [number, number][];
   allowed: number;
-  yards: number;
+  /** Total yards allowed, or null until ESPN reports them. */
+  yards: number | null;
   /** Fantasy points from the points-allowed and yards-allowed tiers, as things stand. */
   tierPts: { pa: number; ya: number };
   /** The league's points-allowed tiers: [most points allowed in the tier, fantasy points]. */

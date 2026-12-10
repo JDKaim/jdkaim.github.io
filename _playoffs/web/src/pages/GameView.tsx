@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { dataUrl, pts } from '../lib';
 import { Section } from '../components';
 import type { DefenseGame, GamePlay } from '../../../server/src/types';
@@ -17,10 +17,13 @@ function loadPlays(sp: number, v: number) {
 function useWidth(init: number) {
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(init);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setW(Math.max(300, Math.round(el.clientWidth))));
+    const measure = () => setW(Math.max(300, Math.round(el.clientWidth)));
+    measure(); // before the first paint, so charts don't draw at the default width and then jump
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -78,7 +81,7 @@ export function GameView({ id, sp, v, pos }: { id: number; sp: number; v: number
         <Section title="Points allowed" sub={`Every score ${def.opp} put up, against the league's points-allowed tiers. The shaded band is where they stand now.`}>
           <div class="card"><PointsAllowed d={def} /></div>
         </Section>
-        <Section title={`${def.opp}'s drives`} sub={`Each ${def.opp} possession, from where it started to where it ended, attacking the end zone on the right. Ticks mark sacks; × marks takeaways.`}>
+        <Section title={`${def.opp}'s drives`} sub={`Each ${def.opp} possession, from where it started to where it ended, attacking the end zone on the right. Ticks mark sacks (a faint line shows ground lost after one); × marks takeaways.`}>
           <div class="card"><Drives d={def} plays={list} /></div>
         </Section>
         {list.length > 0 && <PlayLog plays={list} />}
@@ -95,7 +98,7 @@ export function GameView({ id, sp, v, pos }: { id: number; sp: number; v: number
         <Section title="Fantasy points through the game">
           <div class="card"><PointsChart plays={plays} /></div>
         </Section>
-        <Section title="Every kick" sub="Field goals by distance, kicked toward the goal posts on the right. Misses show which way they went.">
+        <Section title="Every kick" sub="Field goals by distance, kicked toward the goal posts on the right. Numbers are yards to the posts; misses show which way they went.">
           <div class="card"><Kicks plays={plays} /></div>
         </Section>
         <PlayLog plays={plays} />
@@ -147,13 +150,14 @@ function PointsChart({ plays }: { plays: GamePlay[] }) {
   let c = 0;
   const pts0 = [{ el: 0, v: 0, td: false }, ...plays.map((p) => ({ el: p.el, v: (c += p.pts), td: p.td }))];
   const last = pts0.at(-1)!;
-  const maxV = Math.max(5, ...pts0.map((p) => p.v)), minV = Math.min(0, ...pts0.map((p) => p.v));
+  const rawMax = Math.max(5, ...pts0.map((p) => p.v));
+  const step = rawMax > 30 ? 10 : 5;
+  const maxV = Math.ceil(rawMax / step) * step, minV = Math.min(0, ...pts0.map((p) => p.v));
   const X = (e: number) => padL + e * (W - padL - padR);
   const Y = (v: number) => padT + (H - padT - padB) * (1 - (v - minV) / (maxV - minV));
   let d = `M${X(0)},${Y(0)}`;
   for (const p of pts0.slice(1)) d += ` H${X(p.el)} V${Y(p.v)}`;
   d += ` H${X(Math.max(last.el, 0))}`;
-  const step = maxV > 30 ? 10 : 5;
   const ticks: number[] = [];
   for (let t = Math.ceil(minV / step) * step; t <= maxV; t += step) ticks.push(t);
   return (
@@ -163,6 +167,7 @@ function PointsChart({ plays }: { plays: GamePlay[] }) {
       {['Q1', 'Q2', 'Q3', 'Q4'].map((q, i) => <text key={q} x={X(i * 0.25 + 0.125)} y={H - 6} text-anchor="middle" class="pl-axis">{q}</text>)}
       <path d={d} fill="none" stroke="var(--accent)" stroke-width={2.5} stroke-linejoin="round" />
       {pts0.filter((p) => p.td).map((p, k) => <circle key={k} cx={X(p.el)} cy={Y(p.v)} r={5} fill="#f5b83d" stroke="var(--card)" stroke-width={2} />)}
+      {pts0.length > 1 && <text x={Math.max(padL + 20, X(last.el) - 6)} y={Y(last.v) - 7 < padT + 12 ? Y(last.v) + 16 : Y(last.v) - 7} text-anchor="end" class="pl-axis" font-weight={700}>{pts(last.v)}</text>}
     </svg></div>
   );
 }
@@ -211,7 +216,7 @@ function Field({ plays }: { plays: GamePlay[] }) {
       {passer && hasRuns && (
         <div class="gv-chips">
           {(['all', 'pass', 'run'] as const).map((k) => (
-            <button key={k} class={show === k ? 'active' : ''} onClick={() => { setShow(k); setHover(null); }}>{k === 'all' ? 'All plays' : k === 'pass' ? 'Passes' : 'Runs'}</button>
+            <button key={k} aria-pressed={show === k} class={show === k ? 'active' : ''} onClick={() => { setShow(k); setHover(null); }}>{k === 'all' ? 'All plays' : k === 'pass' ? 'Passes' : 'Runs'}</button>
           ))}
         </div>
       )}
@@ -239,9 +244,9 @@ function Field({ plays }: { plays: GamePlay[] }) {
             <g key={k} opacity={dim ? 0.2 : 1} onMouseEnter={() => setHover(k)} onClick={() => setHover(k)} style={{ cursor: 'pointer' }}>
               <line x1={Math.min(start, end) - 4} x2={Math.max(start, end) + 4} y1={y0} y2={y0} stroke="transparent" stroke-width={ROW} />
               <line x1={start} x2={Math.abs(end - start) < 3 ? start + (end < start ? -3 : 3) : end} y1={y0} y2={y0} stroke={c} stroke-width={hover === k ? 4 : 3} stroke-linecap="round" stroke-dasharray={p.kind === 'inc' ? '4 4' : undefined} />
-              <circle cx={start} cy={y0} r={2.5} fill="#e8edf3" />
               {p.kind === 'int' ? <text x={end} y={y0 + 5} text-anchor="middle" fill={c} font-size={15} font-weight={800}>×</text>
                 : <circle cx={end} cy={y0} r={kindOf(p) === 'td' ? 5 : 3.5} fill={c} stroke="#123222" stroke-width={1.5} />}
+              <circle cx={start} cy={y0} r={Math.abs(end - start) < 3 ? 1.8 : 2.5} fill="#e8edf3" />
             </g>
           );
         })}
@@ -290,10 +295,10 @@ function Kicks({ plays }: { plays: GamePlay[] }) {
           {Array.from({ length: Math.floor(maxD / 10) + 1 }, (_, k) => k * 10).filter((d) => d >= 10).map((d) => (
             <g key={d}>
               <line x1={X(d)} x2={X(d)} y1={0} y2={H} stroke="rgba(255,255,255,0.16)" />
-              {X(d) > 26 && (!narrow || d % 20 === 0 || d === 10) && <text x={X(d)} y={18} text-anchor="middle" class="gv-yard">{d}</text>}
+              {X(d) > 26 && <text x={X(d)} y={18} text-anchor="middle" class="gv-yard">{d}</text>}
             </g>
           ))}
-          <text x={(X(10) + post) / 2} y={H / 2} text-anchor="middle" class="gv-yard" transform={`rotate(90 ${(X(10) + post) / 2} ${H / 2})`}>{narrow ? '' : 'END ZONE'}</text>
+          {post - X(10) > 40 && <text x={(X(10) + post) / 2} y={18} text-anchor="middle" class="gv-yard" font-size={9}>{narrow ? 'EZ' : 'END ZONE'}</text>}
           <line x1={post} x2={post} y1={TOP - 6} y2={H - 6} stroke="#f2b84b" stroke-width={3} stroke-linecap="round" />
           <line x1={post - 6} x2={post + 6} y1={TOP - 6} y2={TOP - 6} stroke="#f2b84b" stroke-width={2} stroke-linecap="round" />
           {fg.map((p, k) => {
@@ -332,7 +337,7 @@ function DefenseStats({ plays, d }: { plays: GamePlay[]; d: DefenseGame }) {
   const sg = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x)}`;
   return <Tiles tiles={[
     [String(n('sack')), 'sacks'], [String(n('int')), 'interceptions'], [String(n('fr')), 'fumbles recovered'], [String(n('td')), 'D/ST touchdowns'],
-    [`${d.allowed}`, `points allowed (${sg(d.tierPts.pa)})`], [`${d.yards}`, `yards allowed (${sg(d.tierPts.ya)})`], [pts(total), 'fantasy points'],
+    [`${d.allowed}`, `points allowed (${sg(d.tierPts.pa)})`], [d.yards == null ? '–' : `${d.yards}`, d.yards == null ? 'yards allowed' : `yards allowed (${sg(d.tierPts.ya)})`], [pts(total), 'fantasy points'],
   ]} />;
 }
 
@@ -363,7 +368,7 @@ function PointsAllowed({ d }: { d: DefenseGame }) {
           </g>
         ))}
         {[0.25, 0.5, 0.75].map((q) => <line key={q} x1={X(q)} x2={X(q)} y1={padT} y2={H - padB} stroke="var(--line)" />)}
-        {Array.from({ length: Math.floor(top / 7) + 1 }, (_, k) => k * 7).map((t) => <text key={t} x={padL - 6} y={Y(t) + 4} text-anchor="end" class="pl-axis">{t}</text>)}
+        {(() => { let prev = Infinity; return bands.map((b) => Math.max(0, Math.ceil(b.lo))).filter((t) => { if (t > top || prev - Y(t) < 10) return false; prev = Y(t); return true; }); })().map((t) => <text key={t} x={padL - 6} y={Y(t) + 4} text-anchor="end" class="pl-axis">{t}</text>)}
         {['Q1', 'Q2', 'Q3', 'Q4'].map((q, i) => <text key={q} x={X(i * 0.25 + 0.125)} y={H - 6} text-anchor="middle" class="pl-axis">{q}</text>)}
         <path d={path} fill="none" stroke="#eb6263" stroke-width={2.5} stroke-linejoin="round" />
         {d.pa.slice(1).map(([el, v], k) => <circle key={k} cx={X(el)} cy={Y(v)} r={3.5} fill="#eb6263" stroke="var(--card)" stroke-width={1.5} />)}
@@ -407,23 +412,20 @@ function Drives({ d, plays }: { d: DefenseGame; plays: GamePlay[] }) {
         {d.drives.map((x, k) => {
           const y = TOP + k * ROW + ROW / 2;
           const c = DRIVE_COLOR(x.result);
-          const a = X(x.from), b = X(lost.get(k) ?? (/Interception|Fumble/i.test(x.result) ? x.to : x.to));
+          const a = X(x.from), b = X(lost.get(k) ?? x.to);
+          const sx = marks.filter((p) => p.kind === 'sack' && driveOf(p) === k).map((p) => X(p.los));
           return (
             <g key={k} opacity={hover != null && hover !== k ? 0.25 : 1} onMouseEnter={() => setHover(k)} onClick={() => setHover(k)} style={{ cursor: 'pointer' }}>
               <rect x={0} y={y - ROW / 2} width={W} height={ROW} fill="transparent" />
+              {(() => { const far = Math.max(b, ...sx); return far - b >= 3 ? <line x1={b} x2={far} y1={y} y2={y} stroke={c} stroke-opacity={0.35} stroke-width={1.5} /> : null; })()}
               {Math.abs(b - a) >= 3 && <line x1={a} x2={b} y1={y} y2={y} stroke={c} stroke-width={hover === k ? 4 : 3} stroke-linecap="round" />}
               <circle cx={a} cy={y} r={2.5} fill="#e8edf3" />
               {/Interception|Fumble/i.test(x.result) ? <text x={b} y={y + 5} text-anchor="middle" fill={c} font-size={15} font-weight={800}>×</text>
                 : Math.abs(b - a) >= 3 && <circle cx={b} cy={y} r={/Touchdown/i.test(x.result) ? 5 : 3.5} fill={c} stroke="#123222" stroke-width={1.5} />}
+              {sx.map((x1, i) => <line key={`s${i}`} x1={x1} x2={x1} y1={y - 5} y2={y + 5} stroke="#e76624" stroke-width={2.5} stroke-linecap="round" />)}
               <text x={goal + ez + 6} y={y + 4} class="gv-drv">{short(x.result)}{x.pts && !/Interception|Fumble/i.test(x.result) ? <tspan fill={c} font-weight={800}>{` ${x.pts}`}</tspan> : ''}</text>
             </g>
           );
-        })}
-        {marks.map((p, i) => {
-          const k = driveOf(p);
-          if (k < 0) return null;
-          const y = TOP + k * ROW + ROW / 2, x = X(p.los);
-          return p.kind === 'sack' ? <line key={i} x1={x} x2={x} y1={y - 5} y2={y + 5} stroke="#e76624" stroke-width={2.5} stroke-linecap="round" /> : null;
         })}
       </svg>
       <div class="gv-legend small">

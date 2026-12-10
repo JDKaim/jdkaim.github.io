@@ -99,7 +99,7 @@ export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; s
         <Outlook o={o} live={live} />
       )}
 
-      {sp === first && <GameView id={o.id} sp={sp} v={s.updatedAt} pos={o.pos} />}
+      {sp === first && <GameView key={o.id} id={o.id} sp={sp} v={s.updatedAt} pos={o.pos} />}
 
       {impact && impact.effects.length > 0 && (
         <Section title="Why he matters this week" sub="How a big week from him (beating his projection) vs a miss moves each team's chances, weighted by how often he's in a lineup.">
