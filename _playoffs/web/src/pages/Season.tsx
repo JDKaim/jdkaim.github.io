@@ -268,7 +268,7 @@ function StartSitTab({ s }: { s: LeagueState }) {
           </table>
         </div>
       </Section>
-      <Section title="Week by week" sub="Darker is closer to the best lineup. A red outline is a loss the best lineup would have won.">
+      <Section title="Week by week" sub="Brighter green is closer to the best lineup (the brightest is a perfect week); faint is far off. A red outline is a loss the best lineup would have won.">
         <div class="card ss-grid-wrap">
           <div class="ss-grid" style={{ '--wk': String(weeks.length) } as any}>
             <span />{weeks.map((w) => <span key={w} class="ss-wk muted small">{w}</span>)}
