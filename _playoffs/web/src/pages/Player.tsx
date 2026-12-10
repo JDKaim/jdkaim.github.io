@@ -101,13 +101,16 @@ export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; s
 const signed = (x: number) => `${x >= 0 ? '+' : '−'}${Math.round(Math.abs(x) * 100)}%`;
 
 function Outlook({ o, live }: { o: PlayerOutlook; live: boolean }) {
-  const defaultX = Math.max(5, Math.round(o.proj / 5) * 5);
+  const defaultX = Math.max(5, Math.round((live ? o.mean : o.proj) / 5) * 5);
   const [x, setX] = useState(defaultX);
   useEffect(() => setX(defaultX), [o.id, o.sp]);
   const final = o.state === 'final';
   const plays = o.pPlay;
   const maybe = plays < 0.995;
-  const thresholds = [5, 10, 15, 20, 25, 30, 35, 40].filter((t) => t <= o.hist.lo + o.over.length + 5);
+  // Eight quick picks in steps of 5 (2 when the range is narrow, late in a game), starting just below the likely range (so a live game doesn't show 100%, 100%, ...).
+  const step = o.pct[4] - o.pct[0] < 15 ? 2 : 5;
+  const start = Math.max(step, Math.floor(o.pct[0] / step) * step);
+  const thresholds = Array.from({ length: 8 }, (_, k) => start + step * k);
   const max = o.hist.lo + o.hist.p.length;
 
   if (final) {
