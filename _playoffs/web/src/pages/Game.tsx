@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { GameStatus, Headshot, LineChart, Section, SplitBar, StatusPill, TeamLogo } from '../components';
-import { espnTotal, pct, playerHref, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
+import { espnTotal, pct, pctRest, playerHref, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
 import { LineupHelper } from './Lineup';
 import type { NflGame, PlayerLine, SwingEvent, TeamBox } from '../../../server/src/types';
 import { RootingPanel } from './Rooting';
@@ -41,7 +41,7 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
           <div class="gh-prob">
             <span><b>{pct(p)}</b> win</span>
             <SplitBar left={p} />
-            <span>win <b>{pct(1 - p)}</b></span>
+            <span>win <b>{pctRest(p)}</b></span>
           </div>
         )}
       </div>
@@ -138,7 +138,7 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
 
 function TotalProj({ box }: { box: TeamBox }) {
   if (box.starters.every((p) => p.game.state === 'final' || p.game.state === 'bye' || p.game.state === 'none')) return null;
-  return <span class="muted">ESPN {pts(box.projected)}{box.ourProjected != null && <> · <span class="ours">ours {pts(box.ourProjected)}</span></>}</span>;
+  return <span class="lu-proj">{box.ourProjected != null && <span class="ours small">ours {pts(box.ourProjected)}</span>}<span class="muted small">ESPN {pts(box.projected)}</span></span>;
 }
 
 function TeamSide({ team, pts: score, proj, espn, won, status, right }: { team: any; pts: number; proj: number; espn: number | null; won: boolean; status: string; right?: boolean }) {
@@ -148,7 +148,8 @@ function TeamSide({ team, pts: score, proj, espn, won, status, right }: { team: 
       <div class="gh-name">{team.name}</div>
       <div class="gh-meta">#{team.seed} seed · {team.wins}-{team.losses}</div>
       <div class="gh-score">{status === 'upcoming' ? pts(proj) : pts(score)}</div>
-      {status !== 'final' && <div class="gh-meta">{status === 'upcoming' ? <span class="ours">our projection</span> : <span class="ours">ours {pts(proj)}</span>}{espn != null && <> · ESPN {pts(espn)}</>}</div>}
+      {status !== 'final' && <div class="gh-meta">{status === 'upcoming' ? <span class="ours">our projection</span> : <span class="ours">ours {pts(proj)}</span>}</div>}
+      {status !== 'final' && espn != null && <div class="gh-meta">ESPN {pts(espn)}</div>}
     </a>
   );
 }
@@ -165,8 +166,8 @@ function PlayerCell({ p, nfl, right }: { p: PlayerLine; nfl: NflGame | null; rig
       </div>
       <div class="pc-pts">
         <div class="pc-score">{p.game.state === 'pre' ? '–' : pts(p.points)}</div>
-        <div class="pc-meta">ESPN {pts(p.projected)}</div>
         {p.ours != null && <div class="pc-meta ours">ours {pts(p.ours)}</div>}
+        <div class="pc-meta">ESPN {pts(p.projected)}</div>
         {delta != null && <div class={`delta ${delta >= 0 ? 'up' : 'down'}`}>{delta >= 0 ? '+' : '−'}{pts(Math.abs(delta))}</div>}
       </div>
     </div>
@@ -204,7 +205,7 @@ function Bench({ box, name }: { box: TeamBox; name: string }) {
               <div class="pc-name">{p.slot === 'IR' ? p.name : <a class="pl-link" href={playerHref(p.id)}>{p.name}</a>}{p.slot === 'IR' && <span class="inj">IR</span>}</div>
               <div class="pc-meta">{p.pos} · {p.proTeam}</div>
             </div>
-            <div class="pc-score sm">{p.game.state === 'bye' || p.game.state === 'none' ? <span class="muted">{p.game.state === 'bye' ? 'BYE' : '–'}</span> : p.game.state === 'pre' ? <span class="bench-proj"><span class="muted">ESPN</span> {pts(p.projected)}{p.ours != null && <span class="ours"> · ours {pts(p.ours)}</span>}</span> : pts(p.points)}</div>
+            <div class="pc-score sm">{p.game.state === 'bye' || p.game.state === 'none' ? <span class="muted">{p.game.state === 'bye' ? 'BYE' : '–'}</span> : p.game.state === 'pre' ? <span class="bench-proj">{p.ours != null && <span class="ours">ours {pts(p.ours)} · </span>}<span class="muted">ESPN</span> {pts(p.projected)}</span> : pts(p.points)}</div>
           </div>
         ))}
       </div>

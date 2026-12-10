@@ -1,5 +1,5 @@
 import { Bar, LineChart, Section, SplitBar, TeamLogo, seedColor } from '../components';
-import { american, pct, teamMap, type HistoryPoint, type LeagueState } from '../lib';
+import { american, pct, pctRest, teamMap, type HistoryPoint, type LeagueState } from '../lib';
 import type { PairingOdds } from '../../../server/src/types';
 
 const ROUND_ORDER = ['qf', 'sf', 'fifth', 'final', 'third'];
@@ -176,7 +176,7 @@ export function PairRow({ p, teams }: { p: PairingOdds; teams: Map<number, { nam
     <div class="pair-row">
       <div class="pair-names">
         <span class="pn"><b>{teams.get(l)?.name}</b><span>{pct(lp)}</span></span>
-        <span class="pn r"><b>{teams.get(r)?.name}</b><span>{pct(1 - lp)}</span></span>
+        <span class="pn r"><b>{teams.get(r)?.name}</b><span>{pctRest(lp)}</span></span>
       </div>
       <SplitBar left={lp} />
       {p.chance < 0.999 && <div class="muted small">{pct(p.chance)} chance</div>}

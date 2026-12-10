@@ -71,6 +71,13 @@ export const pct = (p: number | null | undefined, digits?: number) => {
   return `${v.toFixed(d)}%`;
 };
 
+/** The other side of a two-way chance, rounded so the pair adds to 100% (65% / 35%, not 65% / 36%). */
+export const pctRest = (p: number | null | undefined) => {
+  if (p == null) return '–';
+  const left = pct(p), right = pct(1 - p);
+  return /^\d+%$/.test(left) && /^\d+%$/.test(right) ? `${100 - parseInt(left, 10)}%` : right;
+};
+
 /** Fair American odds, rounded to the nearest 10. */
 export function american(p: number): string {
   if (p <= 0) return 'OFF';

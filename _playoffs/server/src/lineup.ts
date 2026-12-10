@@ -28,7 +28,7 @@ function laterWeek(plan: WeekPlan, teamId: number) {
   const open = [...t.open].sort((a, b) => (a === 'FLEX' ? 1 : 0) - (b === 'FLEX' ? 1 : 0));
   for (const i of t.locked) { const p = plan.players[i]; mean += p.base + p.rest; v += p.scale ** 2; }
   for (const slot of open) {
-    const i = t.candidates.find((c) => !used.has(c) && fits(plan.players[c].pos, slot));
+    const i = t.candidates.find((c) => !used.has(c) && plan.players[c].pAvail > 0 && fits(plan.players[c].pos, slot));
     if (i == null) continue;
     used.add(i);
     const p = plan.players[i];
@@ -86,9 +86,10 @@ export function lineupAdvice(plan: WeekPlan, later: WeekPlan[], matches: LineupM
     const avail = new Uint8Array(P.length);
     const usedStamp = new Int32Array(P.length);
     let stamp = 0;
-    /** A lineup's score this run. A starter who's ruled out (or on a bye) scores nothing, as on ESPN; one who sits
-     *  unexpectedly (a questionable player inactive) is replaced by the best available bench player, as in the simulation. */
-    const score = (side: NonNullable<(typeof sides)[0]>, lu: Lineup) => {
+    /** A lineup's score this run. A starter who sits (a questionable player inactive) is replaced by the best available
+     *  bench player, as in the simulation. For the team being advised, a starter already ruled out (or on a bye) scores
+     *  nothing, as on ESPN, so the helper flags him; the opponent is assumed to fix that (fixOut). */
+    const score = (side: NonNullable<(typeof sides)[0]>, lu: Lineup, fixOut: boolean) => {
       let total = 0;
       for (const i of side.t.locked) total += pts[i];
       const st = ++stamp;
@@ -96,7 +97,7 @@ export function lineupAdvice(plan: WeekPlan, later: WeekPlan[], matches: LineupM
       for (const x of lu) {
         if (x.i < 0) continue;
         if (avail[x.i]) { total += pts[x.i]; continue; }
-        if (P[x.i].pAvail <= 0) continue;
+        if (P[x.i].pAvail <= 0 && !fixOut) continue;
         for (const c of side.backup) {
           if (usedStamp[c] === st || !avail[c] || !fits(P[c].pos, x.slot)) continue;
           usedStamp[c] = st;
@@ -107,20 +108,34 @@ export function lineupAdvice(plan: WeekPlan, later: WeekPlan[], matches: LineupM
       return total;
     };
 
+    // The simulated weeks, drawn once and shared by every lineup compared (common random numbers): each player's
+    // availability and points, and each side's points from the matchup's other weeks.
+    const n = idx.length;
+    const drawnPts = new Float64Array(RUNS * n), drawnAvail = new Uint8Array(RUNS * n), drawnExtra = new Float64Array(RUNS * 2);
+    {
+      const rng = makeRng(seed);
+      for (let r = 0; r < RUNS; r++) {
+        for (let k = 0; k < n; k++) drawnAvail[r * n + k] = rng.uniform() < P[idx[k]].pAvail ? 1 : 0;
+        drawPlayers(w, rng, idx, pts);
+        for (let k = 0; k < n; k++) drawnPts[r * n + k] = pts[idx[k]];
+        for (let s2 = 0; s2 < 2; s2++) {
+          let x = sides[s2]!.fixed;
+          for (const e of sides[s2]!.extra) x += e.mean + e.sd * rng.normal();
+          drawnExtra[r * 2 + s2] = x;
+        }
+      }
+    }
+
     /** Win chance and mean points of each candidate lineup for `me`, against the other side's lineup as set. */
     const evaluate = (me: 0 | 1, lineups: Lineup[]) => {
-      const rng = makeRng(seed);
       const wins = new Float64Array(lineups.length), sums = new Float64Array(lineups.length);
       const mine = sides[me]!, theirs = sides[1 - me]!;
       for (let r = 0; r < RUNS; r++) {
-        for (let k = 0; k < idx.length; k++) avail[idx[k]] = rng.uniform() < P[idx[k]].pAvail ? 1 : 0;
-        drawPlayers(w, rng, idx, pts);
-        let extraMine = mine.fixed, extraTheirs = theirs.fixed;
-        for (const e of mine.extra) extraMine += e.mean + e.sd * rng.normal();
-        for (const e of theirs.extra) extraTheirs += e.mean + e.sd * rng.normal();
-        const opp = score(theirs, theirs.lineup) + extraTheirs;
+        for (let k = 0; k < n; k++) { avail[idx[k]] = drawnAvail[r * n + k]; pts[idx[k]] = drawnPts[r * n + k]; }
+        const extraMine = drawnExtra[r * 2 + me], extraTheirs = drawnExtra[r * 2 + 1 - me];
+        const opp = score(theirs, theirs.lineup, true) + extraTheirs;
         for (let l = 0; l < lineups.length; l++) {
-          const v = score(mine, lineups[l]);
+          const v = score(mine, lineups[l], false);
           sums[l] += v;
           const d = v + extraMine - opp;
           wins[l] += d > 0 ? 1 : d === 0 ? 0.5 : 0;
@@ -144,20 +159,22 @@ export function lineupAdvice(plan: WeekPlan, later: WeekPlan[], matches: LineupM
         const key = `${m.inI}:${m.outI}`;
         if (!pairs.has(key) || pairs.get(key)!.win < mv.win) pairs.set(key, mv);
       });
-      const options = [...pairs.values()].sort((x, y) => y.win - x.win || y.pts - x.pts).slice(0, 6);
+      const options = [...pairs.values()].sort((x, y) => y.win - x.win || y.pts - x.pts).slice(0, 5);
 
       // Greedy: take the best swap, re-measure, repeat (at most three changes).
       const moves: LineupMove[] = [];
       let lu = side.lineup, cur = base;
       let cand = first, candRes = res.slice(1);
+      const brought = new Set<number>(); // never bench a player an earlier move just started
       for (let round = 0; round < 3 && cand.length; round++) {
         let bestK = -1;
         candRes.forEach((r, k) => { if (r.win - cur.win >= MIN_GAIN && (bestK < 0 || r.win > candRes[bestK].win)) bestK = k; });
         if (bestK < 0) break;
         moves.push(asMove(cand[bestK], candRes[bestK], cur));
+        brought.add(cand[bestK].inI);
         lu = cand[bestK].lineup; cur = candRes[bestK];
         if (round === 2) break;
-        cand = movesFor(lu, side.bench);
+        cand = movesFor(lu, side.bench).filter((m) => !brought.has(m.outI));
         const r = evaluate(me, [lu, ...cand.map((m) => m.lineup)]);
         cur = r[0]; candRes = r.slice(1);
       }

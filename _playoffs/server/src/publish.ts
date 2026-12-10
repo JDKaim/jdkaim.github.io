@@ -10,7 +10,7 @@ import { parseArgs } from 'node:util';
 import { buildState, makeStore } from './league.js';
 import { buildRecap } from './recap.js';
 import { snapName } from './ours.js';
-import { buildScorecard } from './scorecard.js';
+import { buildScorecard, freezePregame, type Pregame } from './scorecard.js';
 import { ogSummary, renderOg, settled } from './og.js';
 import { stopSimulationWorker } from './worker.js';
 import type { HistoryPoint, LeagueState, SwingEvent } from './types.js';
@@ -159,12 +159,14 @@ async function main() {
   if (!prev) { const live = await fromSite('data/state.json').catch(() => null); prev = live ? parseOr<LeagueState | null>(live, null) : null; }
   if (prev && !Array.isArray(prev.matchups)) prev = null;
 
-  // Our projections as of each kickoff (for the scorecard): carried like the history, seeded from the site if missing.
-  const snapFile = join(DATA_DIR, snapName(cfg.season));
-  if (!existsSync(snapFile)) {
-    const live = await fromSite(`data/${snapName(cfg.season)}`).catch(() => null);
+  // Our projections as of each kickoff, and each game's pregame odds (for the scorecard): carried like the history,
+  // seeded from the site if missing. Both are checked entry by entry when read.
+  const pregameName = `pregame-${cfg.season}.json`;
+  for (const name of [snapName(cfg.season), pregameName]) {
+    if (existsSync(join(DATA_DIR, name))) continue;
+    const live = await fromSite(`data/${name}`).catch(() => null);
     const v = live ? parseOr<unknown>(live, null) : null;
-    if (v && typeof v === 'object' && !Array.isArray(v)) { writeFileSync(snapFile, live!); console.log('projection snapshots seeded from the site'); }
+    if (v && typeof v === 'object' && !Array.isArray(v)) { writeFileSync(join(DATA_DIR, name), live!); console.log(`${name} seeded from the site`); }
   }
 
   const t0 = Date.now();
@@ -216,10 +218,17 @@ async function main() {
   // Player outlooks, one file per scoring period, so a player page downloads only the week it shows.
   const sps = [...new Set((store.outlook ?? []).map((p) => p.sp))];
   for (const sp of sps) writeFileSync(join(DATA_OUT, `players-${sp}.json`), JSON.stringify(store.outlook!.filter((p) => p.sp === sp)));
-  // How our projections and odds did against ESPN's.
-  if (store.snap) {
-    writeFileSync(join(DATA_OUT, snapName(cfg.season)), JSON.stringify(store.snap));
-    writeFileSync(join(DATA_OUT, 'scorecard.json'), JSON.stringify(buildScorecard(s, history, store.snap)));
+  // How our projections and odds did against ESPN's (best effort: the site works without it).
+  try {
+    const pregame = freezePregame(readJson<unknown>(join(DATA_DIR, pregameName)), s);
+    writeFileSync(join(DATA_DIR, pregameName), JSON.stringify(pregame));
+    writeFileSync(join(DATA_OUT, pregameName), JSON.stringify(pregame));
+    if (store.snap) {
+      writeFileSync(join(DATA_OUT, snapName(cfg.season)), JSON.stringify(store.snap));
+      writeFileSync(join(DATA_OUT, 'scorecard.json'), JSON.stringify(buildScorecard(s, pregame, store.snap)));
+    }
+  } catch (e) {
+    console.warn('scorecard skipped:', (e as Error).message);
   }
   writeFileSync(join(DATA_OUT, 'meta.json'), JSON.stringify(meta));
   writeFileSync(join(DATA_OUT, 'og.png'), renderOg(s, ASSETS_DIR));

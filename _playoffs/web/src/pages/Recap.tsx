@@ -139,7 +139,7 @@ export function Recap({ s, week: asked }: { s: LeagueState; week?: number }) {
                 {r.duds.map((m) => (
                   <div class="rc-player" key={m.player.id}>
                     <Headshot p={m.player} size={44} />
-                    <div class="rc-pinfo"><b>{m.player.name}</b><span class="muted small">{f1(m.player.points)} pts on a {f1(m.player.projected)} projection{m.player.ours != null ? ` (ours ${f1(m.player.ours)})` : ''} · {name(m.teamId)}</span></div>
+                    <div class="rc-pinfo"><b>{m.player.name}</b><span class="muted small">{f1(m.player.points)} pts on a {f1(m.player.projected)} ESPN projection{m.player.ours != null ? ` (ours ${f1(m.player.ours)})` : ''} · {name(m.teamId)}</span></div>
                     <span class="rc-ppts down">{signed(m.diff)}</span>
                   </div>
                 ))}

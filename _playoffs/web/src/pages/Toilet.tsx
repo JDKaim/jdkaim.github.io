@@ -1,5 +1,5 @@
 import { Bar, LineChart, MatchupCard, Section, TeamLogo, SERIES } from '../components';
-import { american, pct, pts, teamMap, type HistoryPoint, type LeagueState, type Team } from '../lib';
+import { american, pct, pctRest, pts, teamMap, type HistoryPoint, type LeagueState, type Team } from '../lib';
 import type { PairingOdds } from '../../../server/src/types';
 import { PairRow } from './Odds';
 
@@ -273,7 +273,7 @@ function LadderBracket({ s, teams }: { s: LeagueState; teams: Map<number, Team> 
             <a class="bk-game" key={m.id} href={`#/game/${m.id}`}>
               <div class="bk-title">Game {i + 1}{m.status === 'live' && <span class="pill live sm"><span class="dot" />Live</span>}</div>
               <Slot id={m.homeId} val={live ? pts(m.homePoints) : hp != null ? pct(hp) : ''} won={m.winnerId === m.homeId} lost={m.winnerId === m.awayId} />
-              <Slot id={m.awayId!} val={live ? pts(m.awayPoints) : hp != null ? pct(1 - hp) : ''} won={m.winnerId === m.awayId} lost={m.winnerId === m.homeId} />
+              <Slot id={m.awayId!} val={live ? pts(m.awayPoints) : hp != null ? pctRest(hp) : ''} won={m.winnerId === m.awayId} lost={m.winnerId === m.homeId} />
             </a>
           );
         })}
@@ -289,7 +289,7 @@ function LadderBracket({ s, teams }: { s: LeagueState; teams: Map<number, Team> 
               {settled ? (
                 <>
                   <Slot id={settled.aId} val={pct(settled.aWin)} />
-                  <Slot id={settled.bId} val={pct(1 - settled.aWin)} />
+                  <Slot id={settled.bId} val={pctRest(settled.aWin)} />
                 </>
               ) : (
                 <div class="bk-opps">{list.slice(0, 4).map((p) => <PairLine key={`${p.aId}-${p.bId}`} p={p} />)}</div>

@@ -33,7 +33,7 @@ function Move({ m }: { m: LineupMove }) {
  * Start/sit helper: the swaps (bench for starter) that raise a team's chance of winning this week's matchup, measured
  * on the same simulated weeks for every lineup so small differences are real.
  */
-export function LineupHelper({ s, teamId, matchupId }: { s: LeagueState; teamId: number; matchupId?: string }) {
+export function LineupHelper({ s, teamId, matchupId, title }: { s: LeagueState; teamId: number; matchupId?: string; title?: string }) {
   const teams = teamMap(s);
   const a = (s.lineups ?? []).find((x) => x.teamId === teamId && (!matchupId || x.matchupId === matchupId));
   const team = teams.get(teamId);
@@ -41,12 +41,12 @@ export function LineupHelper({ s, teamId, matchupId }: { s: LeagueState; teamId:
   const opp = teams.get(a.oppId);
   const close = a.options.filter((o) => !a.moves.some((m) => m.in.id === o.in.id && m.out?.id === o.out?.id)).slice(0, 3);
   return (
-    <Section title={`${team.name} lineup check`}>
+    <Section title={title ?? `${team.name} lineup check`}>
       <div class="card lineup-helper">
         <div class="card-head"><TeamLogo team={team} size={28} /><b class="card-head-text">{team.name}</b></div>
         {a.moves.length ? (
           <>
-            <p class="lh-sum">Best lineup: <b>{pct(a.best)}</b> to beat {opp?.name ?? 'their opponent'}, up from {pct(a.win)} as set.</p>
+            <p class="lh-sum">Best lineup: <b>{pct(a.best, 1)}</b> to beat {opp?.name ?? 'their opponent'}, up from {pct(a.win, 1)} as set.</p>
             {a.moves.map((m, i) => <Move key={i} m={m} />)}
           </>
         ) : (
@@ -59,7 +59,7 @@ export function LineupHelper({ s, teamId, matchupId }: { s: LeagueState; teamId:
           </>
         )}
         <p class="muted small lh-note">
-          Every lineup is played out in the same 12,000 simulated weeks, using our projections, against {opp?.name ?? 'the opponent'}'s lineup as set.
+          Every lineup is played out in the same 12,000 simulated weeks, using our projections, against {opp?.name ?? 'the opponent'}'s lineup as set (assuming they replace anyone ruled out).
           {a.locked > 0 && ` ${a.locked} starter${a.locked === 1 ? ' is' : 's are'} already locked.`}
         </p>
       </div>

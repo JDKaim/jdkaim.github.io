@@ -633,3 +633,11 @@ td .down { color: var(--bad); font-weight: 700; }
 @media (max-width: 560px) {
   .sc-row { flex-direction: column; align-items: flex-start; gap: 2px; }
 }
+/* Review fixes: two-line totals, wrapping helper rows. */
+.lu-proj { display: inline-flex; flex-direction: column; line-height: 1.3; }
+.lu-total:not(.r) .lu-proj { align-items: flex-end; }
+.lu-proj .small { white-space: nowrap; }
+.lh-who .small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lh-swap > div { white-space: normal; }
+.lh-swap > div > .lh-tag { vertical-align: top; }
+.lh-who { display: inline-block; max-width: calc(100% - 46px); vertical-align: top; }

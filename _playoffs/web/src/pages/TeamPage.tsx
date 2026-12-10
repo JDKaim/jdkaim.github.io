@@ -46,7 +46,7 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
         )}
       </div>
 
-      <LineupHelper s={s} teamId={id} />
+      <LineupHelper s={s} teamId={id} title="Lineup check" />
 
       <RootingPanel s={s} teamId={id} />
 

@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
-import { espnTotal, kickoff, pct, pts, type LeagueState, type Matchup, type Team } from './lib';
+import { espnTotal, kickoff, pct, pctRest, pts, type LeagueState, type Matchup, type Team } from './lib';
 import type { PlayerLine, TeamBox } from '../../server/src/types';
 
 /** Categorical colors (dark-surface steps), assigned by playoff seed so a team keeps its color everywhere. */
@@ -97,7 +97,7 @@ export function MatchupCard({ m, teams, compact }: { m: Matchup; teams: Map<numb
       </div>
       <div class="mc-score">
         <div class="big">{showPts ? pts(score) : pts(proj)}</div>
-        {m.status !== 'final' && <div class="mc-meta"><span class="ours">ours {pts(proj)}</span>{espn != null && <> · ESPN {pts(espn)}</>}</div>}
+        {m.status !== 'final' && <div class="mc-meta">{showPts ? <span class="ours">ours {pts(proj)}</span> : <span class="ours">our projection</span>}{espn != null && <span class="nowrap"> · ESPN {pts(espn)}</span>}</div>}
         {box && m.status === 'live' && <div class="mc-meta">{box.playersLive} playing · {box.playersLeft} to go</div>}
       </div>
     </div>
@@ -114,7 +114,7 @@ export function MatchupCard({ m, teams, compact }: { m: Matchup; teams: Map<numb
         <div class="mc-prob">
           <span>{pct(p)}</span>
           <SplitBar left={p} />
-          <span>{pct(1 - p)}</span>
+          <span>{pctRest(p)}</span>
         </div>
       )}
       {!compact && boxA && boxB && <TopPerformers boxes={[boxA, boxB]} />}

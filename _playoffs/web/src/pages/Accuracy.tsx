@@ -75,7 +75,7 @@ export function Accuracy({ s }: { s: LeagueState }) {
       </div>
 
       {sc === undefined && <div class="loading"><div class="spinner" />Loading…</div>}
-      {sc && sc.total && (
+      {sc && sc.total && sc.weeks.length > 1 && (
         <Section title="Playoffs so far" sub={`${sc.total.n} player-games. Average miss in fantasy points: lower is better.`}>
           <div class="card">
             <Duel ours={sc.total.maeOurs} espn={sc.total.maeEspn} />
@@ -86,7 +86,7 @@ export function Accuracy({ s }: { s: LeagueState }) {
       {sc && !sc.total && <p class="muted">The first numbers appear when this week's first games are final.</p>}
 
       {sc && sc.games.length > 0 && (
-        <Section title="Game odds" sub="Each team's pregame chance from our simulation and from ESPN's projections (a simple normal model), against who won.">
+        <Section title="Game odds" sub="The winner's chance before the first kickoff, from our simulation and from ESPN's projections (a simple normal model).">
           <div class="card">
             {sc.brier && <><Duel ours={sc.brier.ours} espn={sc.brier.espn} unit="" digits={3} /><p class="muted small">Brier score over {sc.brier.n} games (lower is better; always saying 50% scores 0.250). With this few games, luck dominates.</p></>}
             <div class="sc-games">
@@ -110,7 +110,7 @@ export function Accuracy({ s }: { s: LeagueState }) {
 
       <Section title="Before the playoffs" sub="How the model was checked before any of this went live.">
         <div class="card prose">
-          <p><b>Pregame.</b> Over Weeks 4–13 (1,599 player-games), ESPN's projections missed by 8.0 points (root mean square). Our only changes to them, a light betting-line adjustment and some recent form for QBs and defenses, helped those two positions slightly. Pregame, expect us to be about as good as ESPN, not better.</p>
+          <p><b>Pregame.</b> Over Weeks 4–13 (1,599 player-games), ESPN's projections were the yardstick. Our only changes to them, a light betting-line adjustment and some recent form for QBs and defenses, helped those two positions slightly. Pregame, expect us to be about as good as ESPN, not better.</p>
           <p><b>Live.</b> Replaying Weeks 10–13 from play-by-play, our rest-of-game projections (time left, workload and the score) beat ESPN-style ones (points so far plus the unplayed share of the projection): an average miss of 4.36 vs 4.48 points at halftime and 2.99 vs 3.13 with a quarter left, and closer for 56% of players.</p>
         </div>
       </Section>

@@ -1,13 +1,36 @@
 // "How did we do": our projections and pregame odds against ESPN's, once the games are played.
 import { phi } from './engine.js';
 import type { Snap } from './ours.js';
-import type { HistoryPoint, LeagueState, ScoreGame, ScoreRow, ScoreWeek, Scorecard, TeamBox } from './types.js';
+import type { LeagueState, ScoreGame, ScoreRow, ScoreWeek, Scorecard, TeamBox } from './types.js';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 const POS_ORDER = ['QB', 'RB', 'WR', 'TE', 'K', 'D/ST'];
 
-export function buildScorecard(s: LeagueState, history: HistoryPoint[], snap: Snap): Scorecard {
+/** Matchup id -> home team's pregame chance: our simulation's and a normal model on ESPN's projections (null if
+ *  ESPN's weren't all posted), as of the last refresh before the matchup's first kickoff. */
+export type Pregame = Record<string, { ours: number; espn: number | null }>;
+
+export function freezePregame(saved: unknown, s: LeagueState): Pregame {
+  const out: Pregame = {};
+  if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+    for (const [id, v] of Object.entries(saved as Record<string, any>)) {
+      if (/^[\w-]{1,40}$/.test(id) && v && typeof v === 'object' && Number.isFinite(v.ours) && (v.espn === null || Number.isFinite(v.espn))) out[id] = { ours: v.ours, espn: v.espn };
+    }
+  }
+  for (const m of s.matchups) {
+    if (m.status !== 'upcoming' || m.isEstimated || m.awayId == null || m.homeWinProb == null) continue;
+    const proj = (t: number) => {
+      const list = m.boxes?.[t] ?? [];
+      return list.length === m.scoringPeriods.length ? list.reduce((a, b) => a + b.projected, 0) : null;
+    };
+    const hp = proj(m.homeId), ap = proj(m.awayId);
+    out[m.id] = { ours: r3(m.homeWinProb), espn: hp != null && ap != null ? r3(phi((hp - ap) / (26 * Math.sqrt(2 * m.scoringPeriods.length)))) : null };
+  }
+  return out;
+}
+
+export function buildScorecard(s: LeagueState, pregame: Pregame, snap: Snap): Scorecard {
   // Every playoff-era box score, once per team and week.
   const boxes = new Map<string, TeamBox>();
   for (const m of s.matchups) for (const list of Object.values(m.boxes ?? {})) for (const b of list) boxes.set(`${b.teamId}:${b.scoringPeriod}`, b);
@@ -51,18 +74,15 @@ export function buildScorecard(s: LeagueState, history: HistoryPoint[], snap: Sn
     for (const r of rows) all.push({ o: Math.abs(r.ours - r.pts), e: Math.abs(r.espn - r.pts) });
   }
 
-  // Finished games: our first live reading (at the week's first kickoff) against a normal model on ESPN's projections.
+  // Finished games: both pregame chances, frozen before the first kickoff.
   const games: ScoreGame[] = [];
   for (const m of s.matchups) {
     if (m.status !== 'final' || m.awayId == null || m.winnerId == null) continue;
-    const ours = history.find((h) => h.games?.[m.id] != null)?.games[m.id];
-    const ha = m.boxes?.[m.homeId] ?? [], aw = m.boxes?.[m.awayId] ?? [];
-    if (ours == null || ha.length !== m.scoringPeriods.length || aw.length !== m.scoringPeriods.length) continue;
-    const proj = (list: TeamBox[]) => list.reduce((a, b) => a + b.starters.reduce((x, p) => x + p.projected, 0), 0);
-    const sd = 26 * Math.sqrt(2 * m.scoringPeriods.length);
+    const pre = pregame[m.id];
+    if (!pre || pre.espn == null) continue;
     games.push({
       id: m.id, label: m.label, matchupPeriod: m.matchupPeriod, homeId: m.homeId, awayId: m.awayId,
-      ours: r3(ours), espn: r3(phi((proj(ha) - proj(aw)) / sd)), homeWon: m.winnerId === m.homeId,
+      ours: pre.ours, espn: pre.espn, homeWon: m.winnerId === m.homeId,
     });
   }
   const brier = (f: (g: ScoreGame) => number) => r3(games.reduce((a, g) => a + (f(g) - (g.homeWon ? 1 : 0)) ** 2, 0) / games.length);

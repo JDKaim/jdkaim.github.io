@@ -56,6 +56,7 @@ function App() {
           <a href="#/odds" class={tab === 'odds' ? 'active' : ''}>Odds</a>
           <a href="#/toilet" class={tab === 'toilet' ? 'active' : ''}>Toilet Bowl</a>
           <a href="#/nfl" class={tab === 'nfl' ? 'active' : ''}>NFL</a>
+          <a href="#/plays" class={tab === 'plays' ? 'active' : ''}>Plays</a>
           <a href="#/recap" class={tab === 'recap' ? 'active' : ''}>Recap</a>
           <a href="#/whatif" class={tab === 'whatif' ? 'active' : ''}>What if</a>
         </div>
