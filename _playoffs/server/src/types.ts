@@ -30,6 +30,10 @@ export interface PlayerLine {
   projected: number; // ESPN pregame projection for this scoring period
   points: number; // actual so far
   liveProjected: number; // points + remaining share of projection
+  /** Our full-game projection (ESPN's adjusted for the betting line, plus recent form for QBs and defenses). */
+  ours?: number;
+  /** Our expected final: points so far + our projection for the rest of his game (live usage and score included). */
+  oursLive?: number;
   game: { state: GameState; detail: string; kickoff: number | null; fracRemaining: number };
 }
 
@@ -38,6 +42,8 @@ export interface TeamBox {
   scoringPeriod: number;
   points: number;
   projected: number; // live projected total for starters
+  /** The same total from our projections (set when every starter has one). */
+  ourProjected?: number;
   starters: PlayerLine[];
   bench: PlayerLine[];
   benchPoints: number;
@@ -192,7 +198,75 @@ export interface LeagueState {
   /** Set by publish: the last week with a recap (ESPN's week counter stays on the final week once it's over). */
   lastRecapWeek?: number;
   sim: SimResult;
+  /** Start/sit helper for every team with a game this week that can still change its lineup. */
+  lineups?: LineupAdvice[];
   notes: string[];
+}
+
+export interface LineupMovePlayer { id: number; name: string; pos: string; ours: number; espn: number | null }
+
+/** One lineup change: start `in` instead of `out` (out is null when it fills an empty slot). */
+export interface LineupMove {
+  in: LineupMovePlayer;
+  out: LineupMovePlayer | null;
+  /** Change in the chance of winning the matchup, and in expected points. */
+  win: number;
+  pts: number;
+}
+
+export interface LineupAdvice {
+  teamId: number;
+  oppId: number;
+  matchupId: string;
+  sp: number;
+  /** Win chance with the lineup as set, as the helper measures it (the matchup's headline odds can differ by noise). */
+  win: number;
+  /** Changes worth making, in order (each measured after the ones before it), and the win chance after all of them. */
+  moves: LineupMove[];
+  best: number;
+  /** Every single swap tried against the lineup as set, best first (the top few). */
+  options: LineupMove[];
+  /** Starters already locked because their games have started. */
+  locked: number;
+}
+
+export interface ScoreRow { id: number; name: string; pos: string; teamId: number; ours: number; espn: number; pts: number }
+
+export interface ScoreWeek {
+  sp: number;
+  /** Every game of the week is over (otherwise: players whose games are over so far). */
+  complete: boolean;
+  n: number;
+  /** Average miss in points: ours and ESPN's. */
+  maeOurs: number;
+  maeEspn: number;
+  /** Share of players where ours was closer (ties count half). */
+  closer: number;
+  byPos: { pos: string; n: number; ours: number; espn: number }[];
+  /** Where ours beat ESPN's by the most, and where it did worst against it. */
+  wins: ScoreRow[];
+  losses: ScoreRow[];
+}
+
+export interface ScoreGame {
+  id: string;
+  label: string;
+  matchupPeriod: number;
+  homeId: number;
+  awayId: number;
+  /** Home team's pregame chance: our simulation, and ESPN's projections (normal model). */
+  ours: number;
+  espn: number;
+  homeWon: boolean;
+}
+
+export interface Scorecard {
+  updatedAt: number;
+  weeks: ScoreWeek[];
+  total: { n: number; maeOurs: number; maeEspn: number; closer: number } | null;
+  games: ScoreGame[];
+  /** Brier score of the finished games (lower is better). */
+  brier: { n: number; ours: number; espn: number } | null;
 }
 
 export interface RecapGame {
@@ -284,6 +358,8 @@ export interface GamePlay {
   td: boolean;
   /** Receiver's name on a pass (passer's plays only). */
   target?: string;
+  /** Wall-clock time of the snap (ms), when ESPN gives it. */
+  wc?: number;
   /** Fantasy points from this play (yardage bonuses land on the play that crosses the line). */
   pts: number;
   text: string;

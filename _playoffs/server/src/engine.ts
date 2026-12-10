@@ -34,6 +34,8 @@ export interface SimPlayer {
   adj?: { line: number; form: number; usage: number; script?: number };
   status?: string;
   starter?: boolean;
+  /** His ESPN lineup slot when he's a starter (the start/sit helper). */
+  slot?: Slot;
   opp?: string;
 }
 
@@ -227,6 +229,12 @@ export function sampleWeek(w: CompiledWeek, rng: Rng, out: Map<number, number>, 
     out.set(t.id, total);
   }
   return out;
+}
+
+/** Draws the listed players' points for one run (correlated within NFL games), for the start/sit helper. */
+export function drawPlayers(w: CompiledWeek, rng: Rng, idx: ArrayLike<number>, out: Float64Array) {
+  runStamp++;
+  for (let k = 0; k < idx.length; k++) out[idx[k]] = playerPoints(w, idx[k], rng);
 }
 
 /** One player's simulated points under the model, given he plays: n equally likely draws (stratified over the

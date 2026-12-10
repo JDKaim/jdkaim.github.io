@@ -153,7 +153,7 @@ export function buildWeekPlan(o: PlanOptions): WeekPlan {
       if (o.fixedLineups) pAvail = 1;
       const i = players.length;
       players.push({ id: p.id, pos, name: p.fullName, team: teamId, nfl: pt?.abbrev ?? 'FA', base, rest, scale: rest > 0 ? Math.sqrt(Math.max(proj * usage * script, 1)) * k * Math.sqrt(frac) : 0, pAvail,
-        proj, frac, espn: weekProj ?? undefined, adj: { line: lineF, form, usage, script }, status: p.injuryStatus ?? undefined, starter: isStarter, opp: oppId != null ? ctx.pro.get(oppId)?.abbrev : undefined });
+        proj, frac, espn: weekProj ?? undefined, adj: { line: lineF, form, usage, script }, status: p.injuryStatus ?? undefined, starter: isStarter, slot: SLOT_OF[e.lineupSlotId], opp: oppId != null ? ctx.pro.get(oppId)?.abbrev : undefined });
       meta.push({ team: teamId, nflGame: game?.id ?? null, proTeam: p.proTeamId });
 
       if (o.fixedLineups) {

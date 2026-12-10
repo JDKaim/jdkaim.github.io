@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { GameStatus, Headshot, LineChart, Section, SplitBar, StatusPill, TeamLogo } from '../components';
-import { pct, playerHref, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
+import { espnTotal, pct, playerHref, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
+import { LineupHelper } from './Lineup';
 import type { NflGame, PlayerLine, SwingEvent, TeamBox } from '../../../server/src/types';
 import { RootingPanel } from './Rooting';
 import { nflGameFor } from './Nfl';
@@ -32,9 +33,9 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
       <div class="game-hero">
         <div class="gh-top"><span class="eyebrow">{m.label} · <span class="nowrap">{weekLabel(m.matchupPeriod)}</span></span><StatusPill m={m} /></div>
         <div class="gh-teams">
-          <TeamSide team={a} pts={m.homePoints} proj={m.homeProjected} won={m.winnerId === a.id} status={m.status} />
+          <TeamSide team={a} pts={m.homePoints} proj={m.homeProjected} espn={espnTotal(m, a.id)} won={m.winnerId === a.id} status={m.status} />
           <div class="gh-vs">vs</div>
-          <TeamSide team={b} pts={m.awayPoints} proj={m.awayProjected} won={m.winnerId === b.id} status={m.status} right />
+          <TeamSide team={b} pts={m.awayPoints} proj={m.awayProjected} espn={espnTotal(m, b.id)} won={m.winnerId === b.id} status={m.status} right />
         </div>
         {m.homeWinProb != null && (
           <div class="gh-prob">
@@ -71,6 +72,13 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
         </Section>
       )}
 
+      {m.status !== 'final' && (s.lineups ?? []).some((x) => x.matchupId === m.id) && (
+        <div class="grid-2 tight">
+          <LineupHelper s={s} teamId={a.id} matchupId={m.id} />
+          <LineupHelper s={s} teamId={b.id} matchupId={m.id} />
+        </div>
+      )}
+
       {m.status !== 'final' && (
         <div class="grid-2 tight">
           <RootingPanel s={s} teamId={a.id} />
@@ -86,7 +94,7 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
 
       {boxA && boxB ? (
         <>
-          <Section title="Lineups" sub={m.status === 'upcoming' ? "Player projections are ESPN's. Until kickoff, the team projection up top uses each manager's lineup as set, with backups filling in for anyone who sits." : "Player projections are ESPN's pregame numbers. Team projections add the unplayed share of each projection to points already scored."}>
+          <Section title="Lineups" sub={m.status === 'upcoming' ? "Each player shows ESPN's projection and ours (ESPN's adjusted for the betting line, plus recent form for QBs and defenses). Team totals use each manager's lineup as set." : "Each player shows ESPN's pregame projection and ours. Live team totals add each starter's expected rest of game to points already scored: ESPN's as the unplayed share of its projection, ours from the live simulation (time left, workload and the score)."}>
             <div class="lineup">
               <div class="lu-head">
                 <span><TeamLogo team={a} size={24} /><b>{a.name}</b></span>
@@ -104,9 +112,9 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
                 );
               })}
               <div class="lu-row total">
-                <div class="lu-total"><b>{pts(boxA.points)}</b><span class="muted">proj {pts(boxA.projected)}</span></div>
+                <div class="lu-total"><b>{pts(boxA.points)}</b><TotalProj box={boxA} /></div>
                 <div class="lu-slot">Total</div>
-                <div class="lu-total r"><b>{pts(boxB.points)}</b><span class="muted">proj {pts(boxB.projected)}</span></div>
+                <div class="lu-total r"><b>{pts(boxB.points)}</b><TotalProj box={boxB} /></div>
               </div>
             </div>
           </Section>
@@ -128,14 +136,19 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
   );
 }
 
-function TeamSide({ team, pts: score, proj, won, status, right }: { team: any; pts: number; proj: number; won: boolean; status: string; right?: boolean }) {
+function TotalProj({ box }: { box: TeamBox }) {
+  if (box.starters.every((p) => p.game.state === 'final' || p.game.state === 'bye' || p.game.state === 'none')) return null;
+  return <span class="muted">ESPN {pts(box.projected)}{box.ourProjected != null && <> · <span class="ours">ours {pts(box.ourProjected)}</span></>}</span>;
+}
+
+function TeamSide({ team, pts: score, proj, espn, won, status, right }: { team: any; pts: number; proj: number; espn: number | null; won: boolean; status: string; right?: boolean }) {
   return (
     <a class={`gh-side ${right ? 'r' : ''} ${status === 'final' && !won ? 'lost' : ''}`} href={`#/team/${team.id}`}>
       <TeamLogo team={team} size={84} />
       <div class="gh-name">{team.name}</div>
       <div class="gh-meta">#{team.seed} seed · {team.wins}-{team.losses}</div>
       <div class="gh-score">{status === 'upcoming' ? pts(proj) : pts(score)}</div>
-      <div class="gh-meta">{status === 'upcoming' ? 'projected' : `projected ${pts(proj)}`}</div>
+      {status !== 'final' && <div class="gh-meta">{status === 'upcoming' ? <span class="ours">our projection</span> : <span class="ours">ours {pts(proj)}</span>}{espn != null && <> · ESPN {pts(espn)}</>}</div>}
     </a>
   );
 }
@@ -152,7 +165,8 @@ function PlayerCell({ p, nfl, right }: { p: PlayerLine; nfl: NflGame | null; rig
       </div>
       <div class="pc-pts">
         <div class="pc-score">{p.game.state === 'pre' ? '–' : pts(p.points)}</div>
-        <div class="pc-meta">proj {pts(p.projected)}</div>
+        <div class="pc-meta">ESPN {pts(p.projected)}</div>
+        {p.ours != null && <div class="pc-meta ours">ours {pts(p.ours)}</div>}
         {delta != null && <div class={`delta ${delta >= 0 ? 'up' : 'down'}`}>{delta >= 0 ? '+' : '−'}{pts(Math.abs(delta))}</div>}
       </div>
     </div>
@@ -190,7 +204,7 @@ function Bench({ box, name }: { box: TeamBox; name: string }) {
               <div class="pc-name">{p.slot === 'IR' ? p.name : <a class="pl-link" href={playerHref(p.id)}>{p.name}</a>}{p.slot === 'IR' && <span class="inj">IR</span>}</div>
               <div class="pc-meta">{p.pos} · {p.proTeam}</div>
             </div>
-            <div class="pc-score sm">{p.game.state === 'bye' || p.game.state === 'none' ? <span class="muted">{p.game.state === 'bye' ? 'BYE' : '–'}</span> : p.game.state === 'pre' ? <><span class="muted">proj</span> {pts(p.projected)}</> : pts(p.points)}</div>
+            <div class="pc-score sm">{p.game.state === 'bye' || p.game.state === 'none' ? <span class="muted">{p.game.state === 'bye' ? 'BYE' : '–'}</span> : p.game.state === 'pre' ? <span class="bench-proj"><span class="muted">ESPN</span> {pts(p.projected)}{p.ours != null && <span class="ours"> · ours {pts(p.ours)}</span>}</span> : pts(p.points)}</div>
           </div>
         ))}
       </div>

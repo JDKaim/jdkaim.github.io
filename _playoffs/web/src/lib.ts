@@ -83,6 +83,14 @@ export function american(p: number): string {
 
 export const pts = (x: number) => x.toFixed(1);
 
+/** ESPN's projected total for a team in a matchup (live: points plus the unplayed share), when every week has a box score. */
+export function espnTotal(m: Matchup, teamId: number | null): number | null {
+  if (teamId == null) return null;
+  const list = m.boxes?.[teamId] ?? [];
+  if (!list.length || list.length !== m.scoringPeriods.length) return null;
+  return list.reduce((a, b) => a + b.projected, 0);
+}
+
 export function ago(t: number) {
   const s = Math.max(0, Math.round((Date.now() - t) / 1000));
   if (s < 60) return 'just now';

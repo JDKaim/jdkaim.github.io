@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
-import { kickoff, pct, pts, type LeagueState, type Matchup, type Team } from './lib';
+import { espnTotal, kickoff, pct, pts, type LeagueState, type Matchup, type Team } from './lib';
 import type { PlayerLine, TeamBox } from '../../server/src/types';
 
 /** Categorical colors (dark-surface steps), assigned by playoff seed so a team keeps its color everywhere. */
@@ -88,7 +88,7 @@ export function MatchupCard({ m, teams, compact }: { m: Matchup; teams: Map<numb
   const showPts = m.status !== 'upcoming';
   const boxA = m.boxes?.[m.homeId]?.at(-1);
   const boxB = m.awayId != null ? m.boxes?.[m.awayId]?.at(-1) : undefined;
-  const side = (t: Team | undefined, score: number, proj: number, prob: number, box: TeamBox | undefined, won: boolean, align: 'l' | 'r') => (
+  const side = (t: Team | undefined, score: number, proj: number, prob: number, box: TeamBox | undefined, won: boolean, align: 'l' | 'r', espn: number | null) => (
     <div class={`mc-side ${align} ${m.status === 'final' && !won ? 'lost' : ''}`}>
       <TeamLogo team={t} size={compact ? 40 : 52} />
       <div class="mc-team">
@@ -97,7 +97,7 @@ export function MatchupCard({ m, teams, compact }: { m: Matchup; teams: Map<numb
       </div>
       <div class="mc-score">
         <div class="big">{showPts ? pts(score) : pts(proj)}</div>
-        <div class="mc-meta">{showPts ? `proj ${pts(proj)}` : 'projected'}</div>
+        {m.status !== 'final' && <div class="mc-meta"><span class="ours">ours {pts(proj)}</span>{espn != null && <> · ESPN {pts(espn)}</>}</div>}
         {box && m.status === 'live' && <div class="mc-meta">{box.playersLive} playing · {box.playersLeft} to go</div>}
       </div>
     </div>
@@ -108,8 +108,8 @@ export function MatchupCard({ m, teams, compact }: { m: Matchup; teams: Map<numb
         <span class="eyebrow">{m.label}</span>
         <StatusPill m={m} />
       </div>
-      {side(a, m.homePoints, m.homeProjected, p, boxA, m.winnerId === m.homeId, 'l')}
-      {side(b, m.awayPoints, m.awayProjected, 1 - p, boxB, m.winnerId === m.awayId, 'r')}
+      {side(a, m.homePoints, m.homeProjected, p, boxA, m.winnerId === m.homeId, 'l', espnTotal(m, m.homeId))}
+      {side(b, m.awayPoints, m.awayProjected, 1 - p, boxB, m.winnerId === m.awayId, 'r', espnTotal(m, m.awayId))}
       {m.homeWinProb != null && (
         <div class="mc-prob">
           <span>{pct(p)}</span>

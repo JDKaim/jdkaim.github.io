@@ -2,6 +2,7 @@
 import { getBoxEntries, getPro } from './league.js';
 import { phi } from './engine.js';
 import { teamBox, type Ctx } from './model.js';
+import { annotateBoxes } from './ours.js';
 import type { EspnConfig } from './espn.js';
 import type { Store } from './league.js';
 import type { HistoryPoint, LeagueState, PlayerLine, Recap, RecapGame, TeamBox } from './types.js';
@@ -29,6 +30,8 @@ export async function buildRecap(cfg: EspnConfig, store: Store, week: number, st
       const re = side?.rosterForCurrentScoringPeriod?.entries;
       if (re?.length) out.set(side.teamId, teamBox(side.teamId, re, sp, ctx));
     }
+    // Our projections as of kickoff (playoff weeks), beside ESPN's.
+    if (store.snap) annotateBoxes(out.values(), Infinity, undefined, store.snap);
     return out;
   };
   const entries = await getBoxEntries(cfg, store, mp, week, true);

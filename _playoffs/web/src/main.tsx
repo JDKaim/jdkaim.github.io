@@ -9,18 +9,21 @@ import { WhatIf } from './pages/WhatIf';
 import { Recap } from './pages/Recap';
 import { NflGamePage, NflGames } from './pages/Nfl';
 import { PlayerPage } from './pages/Player';
+import { BigPlaysPage } from './pages/BigPlays';
+import { Accuracy } from './pages/Accuracy';
 import './styles.css';
 
 const MIN = 60_000;
 /**
- * Data goes stale after 45 minutes during NFL games and three hours otherwise (it's republished hourly then);
+ * Data goes stale after 20 minutes during NFL games (it's republished every 5) and two and a half hours otherwise
+ * (republished hourly then);
  * once the season is decided it's republished daily.
  */
 function stale(s: LeagueState) {
   const now = Date.now();
   if (s.seasonOver) return now - s.updatedAt > 26 * 60 * MIN;
   const inGame = (s.gameWindows ?? []).some(([a, b]) => now >= a - 30 * MIN && now <= b + 90 * MIN);
-  return now - s.updatedAt > (inGame ? 45 : 180) * MIN;
+  return now - s.updatedAt > (inGame ? 20 : 150) * MIN;
 }
 
 function App() {
@@ -34,13 +37,15 @@ function App() {
   } else if (tab === 'odds') body = <Odds s={s} history={history} />;
   else if (tab === 'toilet') body = <Toilet s={s} history={history} />;
   else if (tab === 'whatif') body = <WhatIf s={s} />;
+  else if (tab === 'plays') body = <BigPlaysPage s={s} history={history} />;
+  else if (tab === 'accuracy') body = <Accuracy s={s} />;
   else if (tab === 'recap') body = <Recap s={s} week={route[1] ? Number(route[1]) : undefined} />;
   else if (tab === 'nfl' && route[1]) body = <NflGamePage s={s} id={Number(route[1])} />;
   else if (tab === 'nfl') body = <NflGames s={s} />;
   else if (tab === 'game' && route[1]) body = <Game s={s} history={history} id={route[1]} />;
   else if (tab === 'player' && route[1]) body = <PlayerPage s={s} id={Number(route[1])} sp={route[2] ? Number(route[2]) : undefined} />;
   else if (tab === 'team' && route[1]) body = <TeamPage s={s} history={history} id={Number(route[1])} />;
-  else body = <Home s={s} />;
+  else body = <Home s={s} history={history} />;
 
   return (
     <>
@@ -68,7 +73,7 @@ function App() {
         {body}
       </main>
       <footer class="footer muted small">
-        Data from ESPN Fantasy, refreshed every few minutes during NFL games and hourly otherwise. Odds are simulations for fun, not financial advice.
+        Data from ESPN Fantasy, refreshed every few minutes during NFL games and hourly otherwise. Odds are simulations for fun, not financial advice. <a href="#/accuracy">How accurate are we?</a>
       </footer>
     </>
   );

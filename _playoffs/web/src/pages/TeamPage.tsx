@@ -1,5 +1,6 @@
 import { LineChart, MatchupCard, Section, TeamLogo, seedColor } from '../components';
 import { RootingPanel } from './Rooting';
+import { LineupHelper } from './Lineup';
 import { american, pct, pts, teamMap, type HistoryPoint, type LeagueState } from '../lib';
 
 export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryPoint[]; id: number }) {
@@ -44,6 +45,8 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
           </>
         )}
       </div>
+
+      <LineupHelper s={s} teamId={id} />
 
       <RootingPanel s={s} teamId={id} />
 

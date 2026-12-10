@@ -579,3 +579,57 @@ td .down { color: var(--bad); font-weight: 700; }
 .gv-dot { width: 8px; height: 8px; border-radius: 50%; background: #7d8899; align-self: center; }
 .gv-dot.k-run { background: #0aac23; } .gv-dot.k-catch { background: #338ced; } .gv-dot.k-int, .gv-dot.k-fumble { background: #eb6263; } .gv-dot.k-td { background: #f5b83d; }
 @media (max-width: 600px) { .gv-row { grid-template-columns: 56px 8px 1fr auto; gap: 8px; font-size: 13px; } }
+
+/* Our projection beside ESPN's, everywhere. */
+:root { --ours: #b3a6ff; }
+.ours { color: var(--ours); }
+.pc-meta.ours { color: var(--ours); }
+.bench-proj { font-size: 13px; white-space: nowrap; }
+.more + .more { margin-left: 18px; }
+.footer a { color: var(--accent); }
+
+/* Start/sit helper */
+.lineup-helper .lh-sum { margin: 0 0 8px; font-size: 14.5px; }
+.lh-move { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid #1c2430; }
+.lh-move:last-of-type { border-bottom: 0; }
+.lh-swap { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.lh-swap > div { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lh-tag { display: inline-block; width: 42px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
+.lh-tag.in { color: var(--good); }
+.lh-tag.out { color: var(--bad); }
+.lh-gain { flex: none; text-align: right; display: grid; font-variant-numeric: tabular-nums; }
+.lh-gain .up { color: var(--good); }
+.lh-gain .down { color: var(--bad); }
+.lh-note { margin: 10px 0 0; }
+
+/* Big plays */
+.big-plays { padding: 4px 16px; }
+.bp-row { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid #1c2430; min-width: 0; }
+.bp-row:last-child { border-bottom: 0; }
+.bp-shot { width: 44px; height: 44px; }
+.bp-main { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.bp-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.bp-name { font-weight: 750; cursor: pointer; }
+.bp-name:hover { text-decoration: underline; }
+.bp-pts { font-weight: 800; font-variant-numeric: tabular-nums; }
+.bp-pts.up { color: var(--good); }
+.bp-pts.down { color: var(--bad); }
+.bp-time { margin-left: auto; }
+.bp-play { line-height: 1.4; }
+.bp-odds { display: flex; gap: 8px; align-items: center; font-size: 13.5px; min-width: 0; flex-wrap: wrap; }
+.bp-move { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Scorecard */
+.duel { display: flex; gap: 28px; margin-bottom: 6px; }
+.duel > div { display: grid; padding: 6px 12px 6px 0; border-radius: 10px; }
+.duel .stat { font-size: 30px; font-weight: 800; }
+.duel > div:not(.win) .stat { opacity: 0.7; }
+.duel .win .muted::after { content: ' ✓'; color: var(--good); }
+.table td.best { color: var(--good); font-weight: 700; }
+.sc-rows, .sc-games { display: grid; }
+.sc-row, .sc-game { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid #1c2430; min-width: 0; }
+.sc-who { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-nums { flex: none; display: flex; gap: 10px; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  .sc-row { flex-direction: column; align-items: flex-start; gap: 2px; }
+}

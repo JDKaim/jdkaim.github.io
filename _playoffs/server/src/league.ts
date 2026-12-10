@@ -7,6 +7,8 @@ import { buildWeekPlan } from './plan.js';
 import { computeSeason, type SeasonInfo } from './season.js';
 import { runSimulation } from './worker.js';
 import { buildOutlooks } from './outlook.js';
+import { annotateBoxes, loadSnap, saveSnap, updateSnap, type Snap } from './ours.js';
+import { lineupAdvice } from './lineup.js';
 import { buildPlays, makeScorer } from './plays.js';
 import type { GamePlay, PlayerOutlook } from './types.js';
 import type { Bracket, LeagueState, Matchup, NflGame, TeamBox } from './types.js';
@@ -21,6 +23,8 @@ export interface Store {
   outlook?: PlayerOutlook[];
   /** This week's plays by rostered player id (the player pages' game view). */
   plays?: { sp: number; byPlayer: Record<number, GamePlay[]> };
+  /** Our projections and ESPN's per week, as of each player's kickoff (the accuracy scorecard). */
+  snap?: Snap;
   boxCache: Map<string, any[]>; // `${mp}:${sp}` -> schedule entries (completed scoring periods only)
   lines: Map<number, { at: number; map: Map<number, number> }>; // scoring period -> NFL team -> implied points
 }
@@ -206,6 +210,13 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     weeks.push(buildWeekPlan({ sp, csp, entriesByTeam, ctx, season }));
   }
   store.outlook = buildOutlooks(weeks, csp);
+  // Our projections beside ESPN's on every box score, and kept per week for the scorecard.
+  const snap = loadSnap(store.dataDir, cfg.season);
+  const curPlan = weeks.find((w) => w.sp === csp);
+  if (curPlan) updateSnap(snap, curPlan);
+  saveSnap(store.dataDir, cfg.season, snap);
+  store.snap = snap;
+  annotateBoxes(boxes.values(), csp, curPlan, snap);
   const fixed: Record<string, number> = {};
   for (const t of teams) {
     for (let sp = FIRST_PLAYOFF_PERIOD; sp < csp; sp++) {
@@ -246,7 +257,19 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
   };
   const mkMatchup = (mp: number, bracket: Bracket, tier: string, a: number, b: number | null, id: string, estimated: boolean, winnerId: number | null): Matchup => {
     const sps = mpMap[String(mp)] ?? [mp];
-    const proj = (t: number) => meanScores[`${t}:${mp}`] ?? pts(t);
+    // Our projected total: the sum of our player projections (the same numbers as the lineups) when every week of
+    // the matchup has a box score, otherwise the simulation's average.
+    const ourSum = (t: number) => {
+      let sum = 0;
+      for (const sp of sps) {
+        const b = boxes.get(`${t}:${sp}`);
+        if (sp < csp) sum += b?.points ?? spPoints.get(`${t}:${sp}`) ?? 0;
+        else if (b?.ourProjected != null) sum += b.ourProjected;
+        else return null;
+      }
+      return sum;
+    };
+    const proj = (t: number) => ourSum(t) ?? meanScores[`${t}:${mp}`] ?? pts(t);
     const pts = (t: number) => sps.reduce((s, sp) => s + (boxes.get(`${t}:${sp}`)?.points ?? (sp < csp ? spPoints.get(`${t}:${sp}`) ?? 0 : 0)), 0);
     // ESPN's posted winner settles it even if its scoring period counter never moves past the last week.
     const status = winnerId != null ? 'final' : statusOf(mp, a, b);
@@ -283,6 +306,24 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
   }
   if (!(posted[periods.sf] ?? []).some((m) => m.bracket.startsWith('LOSERS')) && cmp <= periods.sf) {
     notes.push('Week 15 consolation pairings follow the fixed ladder (winners move up, losers move down) until ESPN posts them.');
+  }
+
+  // Start/sit helper for this week's real (posted) matchups that aren't decided yet.
+  let lineups: LeagueState['lineups'];
+  if (curPlan) {
+    try {
+      const t1 = Date.now();
+      const matches = matchups.filter((m) => !m.isEstimated && m.awayId != null && m.status !== 'final' && m.scoringPeriods.includes(csp)).map((m) => {
+        const fixed: Record<number, number> = {};
+        for (const t of [m.homeId, m.awayId!]) fixed[t] = m.scoringPeriods.filter((sp) => sp < csp).reduce((a, sp) => a + (boxes.get(`${t}:${sp}`)?.points ?? spPoints.get(`${t}:${sp}`) ?? 0), 0);
+        return { matchupId: m.id, a: m.homeId, b: m.awayId!, fixed, later: m.scoringPeriods.filter((sp) => sp > csp) };
+      });
+      lineups = [];
+      for (const mt of matches) lineups.push(...lineupAdvice(curPlan, weeks.filter((w) => mt.later.includes(w.sp)), [mt]));
+      console.log(`lineup helper: ${lineups.length} teams in ${Date.now() - t1}ms`);
+    } catch (e) {
+      console.warn('lineup helper skipped:', (e as Error).message);
+    }
   }
 
   const liveNow = [...boxes.values()].some((b) => b.scoringPeriod === csp && b.playersLive > 0);
@@ -334,6 +375,7 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     gameWindows: gameWindows(pro, FIRST_PLAYOFF_PERIOD, finalSp),
     nflGames,
     sim,
+    lineups,
     notes,
   };
 }

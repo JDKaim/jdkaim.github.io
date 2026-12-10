@@ -1,8 +1,9 @@
 import { Bar, MatchupCard, Section, TeamLogo, TeamName, seedColor } from '../components';
-import { pct, pts, roundName, teamMap, weekLabel, type LeagueState } from '../lib';
+import { pct, pts, roundName, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
+import { BigPlays } from './BigPlays';
 import { Bracket } from './Bracket';
 
-export function Home({ s }: { s: LeagueState }) {
+export function Home({ s, history }: { s: LeagueState; history: HistoryPoint[] }) {
   const teams = teamMap(s);
   const cur = s.matchups.filter((m) => m.matchupPeriod === s.currentMatchupPeriod && m.bracket !== 'regular');
   const winners = cur.filter((m) => m.bracket === 'winners');
@@ -50,7 +51,14 @@ export function Home({ s }: { s: LeagueState }) {
         )}
       </Section>
 
-      <Section title="Championship odds" sub="Share of simulated playoffs each team wins, using ESPN projections and each lineup's actual spread this season.">
+      {history.some((h) => (h.events ?? []).some((e) => s.matchups.find((m) => m.id === e.matchupId)?.matchupPeriod === s.currentMatchupPeriod)) && (
+        <Section title="Biggest plays this week" sub="The moments that swung a fantasy game's win chance the most.">
+          <BigPlays s={s} history={history} limit={5} period={s.currentMatchupPeriod} />
+          <a class="more" href="#/plays">Every big play →</a>
+        </Section>
+      )}
+
+      <Section title="Championship odds" sub="Share of simulated playoffs each team wins, using our player projections and each player's actual spread this season.">
         <div class="odds-list">
           {odds.map((o) => {
             const t = teams.get(o.teamId)!;
@@ -66,6 +74,7 @@ export function Home({ s }: { s: LeagueState }) {
           })}
         </div>
         <a class="more" href="#/odds">Betting board, paths to the title and games that matter →</a>
+        <a class="more" href="#/accuracy">How our projections compare with ESPN's →</a>
       </Section>
 
       <Section title="Bracket">

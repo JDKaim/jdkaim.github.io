@@ -57,7 +57,8 @@ function parsePlays(summary: any): RawEvent[] {
     const clk = String(p.clock?.displayValue ?? '');
     const el = Math.min(1, (Math.min(per, 4) - 1) * 0.25 + (900 - clockSec(clk)) / 3600);
     const los = Number(p.start?.yardsToEndzone ?? 0);
-    const base = { q: per, clk, el: Math.round(el * 1000) / 1000, los, text: text.slice(0, 220) };
+    const wc = p.wallclock ? Date.parse(p.wallclock) : NaN;
+    const base = { q: per, clk, el: Math.round(el * 1000) / 1000, los, text: text.slice(0, 220), ...(Number.isFinite(wc) ? { wc } : {}) };
     const yards = (s: string) => { const m = s.match(/for (-?\d+) yards?/); return m ? Number(m[1]) : 0; };
     const sideOf = (s: string): 'L' | 'M' | 'R' => (/\bleft\b/.test(s) ? 'L' : /\bright\b/.test(s) ? 'R' : 'M');
     const add = (name: string, role: GamePlay['role'], st: Partial<Stats>, extra: Partial<GamePlay>) =>
