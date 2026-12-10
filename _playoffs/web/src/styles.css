@@ -566,3 +566,16 @@ td .down { color: var(--bad); font-weight: 700; }
 .muted-stat { color: var(--text-2); }
 .pl-game { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text); text-decoration: none; font-size: 14px; }
 .pl-game:hover b { color: var(--accent); }
+
+/* Player game view */
+.gv-chart, .gv-field { width: 100%; height: auto; display: block; }
+.gv-yard { fill: rgba(255,255,255,0.55); font-size: 13px; font-weight: 700; }
+.gv-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; color: var(--text-2); }
+.gv-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.gv-legend i.los { background: #e8edf3; width: 6px; height: 6px; vertical-align: 1px; }
+.gv-log { display: grid; gap: 0; max-height: 420px; overflow: auto; padding: 4px 16px; }
+.gv-row { display: grid; grid-template-columns: 70px 10px 1fr auto; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.gv-row:last-child { border-bottom: 0; }
+.gv-dot { width: 8px; height: 8px; border-radius: 50%; background: #7d8899; align-self: center; }
+.gv-dot.k-run { background: #0aac23; } .gv-dot.k-catch { background: #338ced; } .gv-dot.k-int, .gv-dot.k-fumble { background: #eb6263; } .gv-dot.k-td { background: #f5b83d; }
+@media (max-width: 600px) { .gv-row { grid-template-columns: 56px 8px 1fr auto; gap: 8px; font-size: 13px; } }

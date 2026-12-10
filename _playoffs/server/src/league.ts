@@ -1,13 +1,14 @@
 // Builds the full LeagueState: fetch, normalize, simulate.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fetchBoxScores, fetchLeague, fetchPlayerPool, fetchProSchedule, fetchRosters, fetchScoreboard, type EspnConfig } from './espn.js';
+import { fetchGameSummary, fetchBoxScores, fetchLeague, fetchPlayerPool, fetchProSchedule, fetchRosters, fetchScoreboard, type EspnConfig } from './espn.js';
 import { parsePro, parseScoreboard, parseLines, parseTeams, teamBox, type Ctx, type ProTeam } from './model.js';
 import { buildWeekPlan } from './plan.js';
 import { computeSeason, type SeasonInfo } from './season.js';
 import { runSimulation } from './worker.js';
 import { buildOutlooks } from './outlook.js';
-import type { PlayerOutlook } from './types.js';
+import { buildPlays, makeScorer } from './plays.js';
+import type { GamePlay, PlayerOutlook } from './types.js';
 import type { Bracket, LeagueState, Matchup, NflGame, TeamBox } from './types.js';
 
 export interface Store {
@@ -18,6 +19,8 @@ export interface Store {
   scenario?: { ids: number[]; period: number; data: string; toilet: string } | null;
   /** Player outlooks for every scoring period still to play (the player pages). */
   outlook?: PlayerOutlook[];
+  /** This week's plays by rostered player id (the player pages' game view). */
+  plays?: { sp: number; byPlayer: Record<number, GamePlay[]> };
   boxCache: Map<string, any[]>; // `${mp}:${sp}` -> schedule entries (completed scoring periods only)
   lines: Map<number, { at: number; map: Map<number, number> }>; // scoring period -> NFL team -> implied points
 }
@@ -301,6 +304,22 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
       });
     }
     nflGames.sort((a, b) => a.kickoff - b.kickoff || a.id - b.id);
+  }
+  // Play-by-play for rostered players in this week's started games (best effort: the page works without it).
+  if (csp <= finalSp) {
+    try {
+      const abbrToId = new Map([...pro.values()].map((t) => [t.abbrev, t.id]));
+      const roster = [];
+      for (const b of boxes.values()) if (b.scoringPeriod === csp) for (const l of [...b.starters, ...b.bench]) {
+        const id = abbrToId.get(l.proTeam);
+        if (id != null && l.pos !== 'D/ST' && l.pos !== 'K') roster.push({ id: l.id, name: l.name, pro: id });
+      }
+      const games = nflGames.map((g) => ({ id: g.id, state: g.state, home: abbrToId.get(g.home) ?? -1, away: abbrToId.get(g.away) ?? -1 }));
+      const score = makeScorer(league.settings.scoringSettings?.scoringItems ?? []);
+      store.plays = { sp: csp, byPlayer: await buildPlays(store.dataDir, cfg.season, csp, games, roster, score, fetchGameSummary) };
+    } catch (e) {
+      console.warn('play-by-play skipped:', (e as Error).message);
+    }
   }
   return {
     leagueName: league.settings.name,

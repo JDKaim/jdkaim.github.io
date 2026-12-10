@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { dataUrl, kickoff, pct, pts, teamMap, type LeagueState, type PlayerOutlook } from '../lib';
 import { Empty, Headshot, Section, TeamLogo } from '../components';
+import { GameView } from './GameView';
 
 /** Outlook files are per scoring period; each is fetched once per data update. */
 const cache = new Map<string, Promise<PlayerOutlook[]>>();
@@ -97,6 +98,8 @@ export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; s
       ) : (
         <Outlook o={o} live={live} />
       )}
+
+      {sp === first && <GameView id={o.id} sp={sp} v={s.updatedAt} pos={o.pos} />}
 
       {impact && impact.effects.length > 0 && (
         <Section title="Why he matters this week" sub="How a big week from him (beating his projection) vs a miss moves each team's chances, weighted by how often he's in a lineup.">

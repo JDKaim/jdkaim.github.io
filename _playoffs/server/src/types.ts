@@ -267,3 +267,24 @@ export interface PlayerOutlook {
   /** over[k] = chance of at least hist.lo + k points (if he plays). */
   over: number[];
 }
+
+/** One play a rostered player was part of (from ESPN's play-by-play text). */
+export interface GamePlay {
+  q: number;
+  clk: string;
+  /** Share of regulation played at the snap (0-1). */
+  el: number;
+  /** Yards to the end zone at the snap. */
+  los: number;
+  kind: 'run' | 'catch' | 'inc' | 'int' | 'sack' | 'fumble' | 'two';
+  role: 'passer' | 'target' | 'rusher' | 'fumble';
+  yds: number;
+  side: 'L' | 'M' | 'R';
+  deep: boolean;
+  td: boolean;
+  /** Receiver's name on a pass (passer's plays only). */
+  target?: string;
+  /** Fantasy points from this play (yardage bonuses land on the play that crosses the line). */
+  pts: number;
+  text: string;
+}

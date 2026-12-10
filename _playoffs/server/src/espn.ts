@@ -53,6 +53,10 @@ export const fetchProSchedule = (cfg: EspnConfig) =>
 export const fetchScoreboard = (cfg: EspnConfig, week: number) =>
   getJson(`${SCOREBOARD}?seasontype=2&week=${week}&dates=${cfg.season}`, null);
 
+/** One NFL game's play-by-play (drives and plays, with yard lines and wall-clock times). */
+export const fetchGameSummary = (eventId: number) =>
+  getJson(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=${eventId}`, null);
+
 /** Every NFL player ESPN tracks, with weekly actual stats for the season (used for calibration). */
 export const fetchPlayerPool = (cfg: EspnConfig, scoringPeriod: number) =>
   getJson(leagueUrl(cfg, ['kona_player_info'], `&scoringPeriodId=${scoringPeriod}`), cfg, {
