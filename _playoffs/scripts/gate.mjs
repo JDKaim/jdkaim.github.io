@@ -18,6 +18,8 @@ async function decide() {
     return [true, `meta.json unreadable (${e?.message ?? e})`];
   }
   const now = Date.now();
+  // A missing or future timestamp would make every age check false and stop scheduled runs for good.
+  if (!Number.isFinite(meta?.updatedAt) || meta.updatedAt > now + 10 * MIN) return [true, 'meta.json has no usable updatedAt'];
   const age = now - meta.updatedAt;
   if (meta.seasonOver) return [age > 24 * 60 * MIN, `season over, data ${Math.round(age / MIN)} min old`];
   // From 30 minutes before kickoff (inactives, lineup changes) to 90 after the window (stat corrections, late games).

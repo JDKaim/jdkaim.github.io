@@ -539,7 +539,8 @@ td .down { color: var(--bad); font-weight: 700; }
 .pl-hero-info { min-width: 0; display: grid; gap: 4px; }
 .pl-name { margin: 0; font-size: 26px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pl-name .inj { font-size: 12px; text-transform: capitalize; }
-.pl-team { display: inline-flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; font-weight: 600; }
+.pl-team { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; color: var(--text); text-decoration: none; font-weight: 600; }
+.pl-team > span:first-of-type { overflow-wrap: anywhere; }
 .pl-team:hover span:first-of-type { color: var(--accent); }
 .pl-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; }
 .pl-tiles > div { display: grid; gap: 2px; }

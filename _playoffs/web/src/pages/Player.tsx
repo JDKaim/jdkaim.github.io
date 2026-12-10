@@ -7,6 +7,8 @@ const cache = new Map<string, Promise<PlayerOutlook[]>>();
 function loadWeek(sp: number, v: number): Promise<PlayerOutlook[]> {
   const key = `${sp}:${v}`;
   if (!cache.has(key)) {
+    // Older updates are never read again: drop them so a page left open all game day doesn't pile up copies.
+    for (const k of cache.keys()) if (k.startsWith(`${sp}:`)) cache.delete(k);
     cache.set(key, fetch(dataUrl(`players-${sp}.json`, v)).then((r) => (r.ok ? r.json() : [])).catch(() => {
       cache.delete(key);
       return [];
@@ -35,14 +37,16 @@ export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; s
     // Only the week in progress is published for now (later weeks can be added by listing them here).
     return [first];
   }, [first]);
-  const [rows, setRows] = useState<Record<number, PlayerOutlook | null>>({});
+  const [loadedRows, setRows] = useState<{ id: number; r: Record<number, PlayerOutlook | null> }>({ id, r: {} });
+  // Rows still held for the previous player (between navigating and the new lookup) aren't shown.
+  const rows = loadedRows.id === id ? loadedRows.r : {};
   useEffect(() => {
     let alive = true;
     Promise.all(weeks.map((sp) => loadWeek(sp, s.updatedAt))).then((all) => {
       if (!alive) return;
       const r: Record<number, PlayerOutlook | null> = {};
       weeks.forEach((sp, k) => { r[sp] = all[k].find((p) => p.id === id) ?? null; });
-      setRows(r);
+      setRows({ id, r });
     });
     return () => { alive = false; };
   }, [id, s.updatedAt, weeks.join()]);
@@ -85,7 +89,11 @@ export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; s
       )}
 
       {o.state === 'bye' ? (
-        <Section title={`Week ${sp}`}><Empty>No NFL game for {o.nfl} this week, so no points.</Empty></Section>
+        <Section title={`Week ${sp}`}><Empty>{o.nfl === 'FA' ? 'He isn\'t on an NFL team right now' : `No NFL game for ${o.nfl} this week`}, so no points.</Empty></Section>
+      ) : o.state === 'pre' && (o.pPlay <= 0 || (o.proj <= 0 && o.pct[4] <= 0)) ? (
+        <Section title={`Week ${sp}`}><Empty>{o.pPlay <= 0
+          ? `He's listed as ${(o.status ?? 'out').replace('_', ' ').toLowerCase()}, so the simulation has him scoring 0 this week.`
+          : 'ESPN projects him for 0 points (not expected to see the field), so the simulation has him at 0 this week.'}</Empty></Section>
       ) : (
         <Outlook o={o} live={live} />
       )}
@@ -110,14 +118,15 @@ export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; s
 const signed = (x: number) => `${x >= 0 ? '+' : '−'}${Math.round(Math.abs(x) * 100)}%`;
 
 function Outlook({ o, live }: { o: PlayerOutlook; live: boolean }) {
-  const defaultX = Math.max(5, Math.round((live ? o.mean : o.proj) / 5) * 5);
+  // Eight quick picks in steps of 5 (2 when the range is narrow, late in a game), starting just below the likely range (so a live game doesn't show 100%, 100%, ...).
+  const step = o.pct[4] - o.pct[0] < 15 ? 2 : 5;
+  // The slider starts on one of the quick picks.
+  const defaultX = Math.max(step, Math.round((live ? o.mean : o.proj) / step) * step);
   const [x, setX] = useState(defaultX);
   useEffect(() => setX(defaultX), [o.id, o.sp]);
   const final = o.state === 'final';
   const plays = o.pPlay;
   const maybe = plays < 0.995;
-  // Eight quick picks in steps of 5 (2 when the range is narrow, late in a game), starting just below the likely range (so a live game doesn't show 100%, 100%, ...).
-  const step = o.pct[4] - o.pct[0] < 15 ? 2 : 5;
   const start = Math.max(step, Math.floor(o.pct[0] / step) * step);
   const thresholds = Array.from({ length: 8 }, (_, k) => start + step * k);
   const max = o.hist.lo + o.hist.p.length;
@@ -187,7 +196,8 @@ function Dist({ o, x }: { o: PlayerOutlook; x: number }) {
   const bw = (W - padL - padR) / n;
   const X = (v: number) => padL + (v - o.hist.lo) * bw;
   const Y = (p: number) => padT + (H - padT - padB) * (1 - p / top);
-  const step = n * 28 > W ? 10 : 5;
+  // Axis labels every 1-2 points on a narrow range (late in a game), else every 5 or 10.
+  const step = n <= 10 ? 1 : n <= 20 ? 2 : n * 28 > W ? 10 : 5;
   const ticks: number[] = [];
   for (let t = Math.ceil(o.hist.lo / step) * step; t <= o.hist.lo + n; t += step) ticks.push(t);
   const hb = hover != null ? bins[hover] : null;
@@ -226,7 +236,7 @@ function Why({ o, live }: { o: PlayerOutlook; live: boolean }) {
   const pc = (f: number) => `${f >= 1 ? '+' : '\u2212'}${Math.round(Math.abs(f - 1) * 100)}%`;
   const items: string[] = [];
   if (Math.abs(a.line - 1) >= 0.01) items.push(`${pc(a.line)} for the betting line: Vegas expects ${o.pos === 'D/ST' ? `${o.opp ?? 'the opponent'} to score ${a.line > 1 ? 'less' : 'more'}` : `${o.nfl} to score ${a.line > 1 ? 'more' : 'less'}`} than an average team.`);
-  if (Math.abs(a.form - 1) >= 0.01) items.push(`${pc(a.form)} for recent form against this opponent (last four games, and how ${o.opp ?? 'the opponent'} has defended ${o.pos === 'D/ST' ? 'opposing offenses' : `${o.pos}s`}).`);
+  if (Math.abs(a.form - 1) >= 0.01) items.push(`${pc(a.form)} for recent form against this opponent (last four games, and ${o.pos === 'D/ST' ? `how defenses have scored against ${o.opp ?? 'the opponent'}` : `how ${o.opp ?? 'the opponent'} has defended ${o.pos}s`}).`);
   if (live && Math.abs(a.usage - 1) >= 0.01) items.push(`${pc(a.usage)} for the rest of the game because he's getting ${a.usage > 1 ? 'more' : 'less'} work than projected so far (${o.pos === 'QB' ? 'pass attempts and carries' : 'carries and targets'}).`);
   const sc = a.script ?? 1;
   if (live && Math.abs(sc - 1) >= 0.01) items.push(`${pc(sc)} for the rest of the game because of the score: ${sc < 1

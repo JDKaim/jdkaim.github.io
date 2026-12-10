@@ -115,7 +115,14 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     if (csp <= finalSp) {
       const sb = await fetchScoreboard(cfg, csp);
       live = parseScoreboard(sb);
-      lines.set(csp, parseLines(sb));
+      // ESPN drops a game's odds once it's over (and may during it), which would change the line factor at
+      // kickoff and shift the week's average as games finish. Keep each team's last posted line for the week.
+      const file = join(store.dataDir, `lines-${cfg.season}-${csp}.json`);
+      let saved: Record<string, number> = {};
+      try { if (existsSync(file)) saved = JSON.parse(readFileSync(file, 'utf8')); } catch { /* start over */ }
+      const merged = new Map<number, number>([...Object.entries(saved).map(([k, v]) => [Number(k), v] as [number, number]), ...parseLines(sb)]);
+      if (merged.size) writeFileSync(file, JSON.stringify(Object.fromEntries(merged)));
+      lines.set(csp, merged);
     }
   } catch (e) {
     notes.push('Live NFL clock unavailable; using kickoff times.');

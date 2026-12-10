@@ -187,7 +187,7 @@ function Bench({ box, name }: { box: TeamBox; name: string }) {
           <div class="bench-row" key={p.id}>
             <Headshot p={p} size={32} />
             <div class="pc-info">
-              <div class="pc-name"><a class="pl-link" href={playerHref(p.id)}>{p.name}</a>{p.slot === 'IR' && <span class="inj">IR</span>}</div>
+              <div class="pc-name">{p.slot === 'IR' ? p.name : <a class="pl-link" href={playerHref(p.id)}>{p.name}</a>}{p.slot === 'IR' && <span class="inj">IR</span>}</div>
               <div class="pc-meta">{p.pos} · {p.proTeam}</div>
             </div>
             <div class="pc-score sm">{p.game.state === 'bye' || p.game.state === 'none' ? <span class="muted">{p.game.state === 'bye' ? 'BYE' : '–'}</span> : p.game.state === 'pre' ? <><span class="muted">proj</span> {pts(p.projected)}</> : pts(p.points)}</div>

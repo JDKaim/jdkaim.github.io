@@ -12,10 +12,10 @@ on:
     # Off the top of the hour, when GitHub's scheduler is busiest and delays runs the most.
     - cron: '2-57/5 * * * *'
 
+# Least privilege: every job reads the repo only; the Pages-deploy rights (pages: write, id-token: write) go to the
+# deploy job alone, so nothing that runs npm packages or talks to ESPN can mint a deploy token.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One run at a time: each run carries the odds history forward from the last.
 concurrency:
@@ -47,6 +47,9 @@ jobs:
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read # configure-pages reads the Pages site settings (GET only)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,6 +110,10 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

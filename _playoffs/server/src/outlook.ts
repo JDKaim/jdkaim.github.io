@@ -11,7 +11,8 @@ export function buildOutlooks(weeks: WeekPlan[], csp: number): PlayerOutlook[] {
   for (const w of weeks.filter((x) => x.sp === csp)) {
     for (const p of w.players) {
       if (isFillIn(p.id) || p.team == null) continue;
-      const hasGame = p.pAvail > 0 || p.base !== 0 || p.rest > 0;
+      // A player ruled out (pAvail 0, often projected 0) still has a game; only a missing opponent means a bye.
+      const hasGame = p.opp != null || p.base !== 0 || p.rest > 0;
       const d = playerDraws(p).sort();
       const n = d.length;
       const at = (q: number) => r1(d[Math.min(n - 1, Math.floor(q * n))]);

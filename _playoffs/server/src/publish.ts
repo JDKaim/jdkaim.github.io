@@ -39,6 +39,7 @@ async function fromSite(path: string): Promise<string | null> {
   return r.text();
 }
 
+const parseOr = <T>(body: string, fallback: T): T => { try { return JSON.parse(body); } catch { return fallback; } };
 const readJson = <T>(file: string): T | null => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null);
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
@@ -148,11 +149,13 @@ async function main() {
   if (!history) {
     const live = await fromSite('data/history.json');
     history = live ? JSON.parse(live) : [];
+    if (!Array.isArray(history)) throw new Error(`${SITE_URL}/data/history.json is not a history list`);
     console.log(live ? `history seeded from the site (${history!.length} points)` : 'no history yet: starting fresh');
   }
   const prevFile = join(DATA_DIR, 'state.json');
   let prev = readJson<LeagueState>(prevFile);
-  if (!prev) { const live = await fromSite('data/state.json').catch(() => null); prev = live ? JSON.parse(live) : null; }
+  if (!prev) { const live = await fromSite('data/state.json').catch(() => null); prev = live ? parseOr<LeagueState | null>(live, null) : null; }
+  if (prev && !Array.isArray(prev.matchups)) prev = null;
 
   const t0 = Date.now();
   const store = makeStore(DATA_DIR);
@@ -174,6 +177,8 @@ async function main() {
     const name = `recap-${week}.json`;
     const cached = join(DATA_DIR, name);
     let body = existsSync(cached) ? readFileSync(cached, 'utf8') : await fromSite(`data/${name}`).catch(() => null);
+    // Republished as is and cached for good, so take only a recap for this week (not an error page or anything else).
+    if (body && parseOr<{ week?: unknown } | null>(body, null)?.week !== week) body = null;
     if (!body) {
       const r = await buildRecap(cfg, store, week, s, history);
       if (!r) continue;
