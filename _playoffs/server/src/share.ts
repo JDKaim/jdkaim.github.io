@@ -1,6 +1,7 @@
 // Share cards: a small page per shareable thing (a matchup, a trade, a big game) whose link preview is a picture of
 // that thing, drawn the same dependency-free way as the site's main preview (og.ts), with player headshots, NFL logos
 // and team logos (img.ts). Each page sends people on to the right view of the app.
+import type { StartSit } from './startsit.js';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -189,13 +190,14 @@ export function tradeSlug(t: { week: number; sides: { team: number }[] }, seen: 
 export interface ShareInput {
   s: LeagueState;
   review: SeasonReview | null;
+  startSit?: StartSit | null;
   recaps: any[];
   history: HistoryPoint[];
   plays: Record<number, GamePlay[]> | null;
 }
 
 /** Everything worth sharing right now. */
-export function buildShares({ s, review, recaps, history, plays }: ShareInput): Share[] {
+export function buildShares({ s, review, startSit, recaps, history, plays }: ShareInput): Share[] {
   const out: Share[] = [];
   /** Runs one card's builder; a bad item is skipped instead of costing every share page. */
   const safe = (f: () => void) => { try { f(); } catch (e) { console.warn('share card skipped:', (e as Error).message); } };
@@ -336,6 +338,36 @@ export function buildShares({ s, review, recaps, history, plays }: ShareInput): 
           mid: 'vs', foot: `${site}  ·  weekly recaps`,
         },
       });
+    });
+  });
+
+  // Start/sit accuracy: the sharpest and the sloppiest lineups, and the season's costliest call.
+  if (startSit?.teams.length) safe(() => {
+    const t = startSit.teams, n = t.length;
+    const pick = n > 4 ? [t[0], t[1], t[n - 2], t[n - 1]] : t;
+    const pct1 = (x: number) => `${(x * 100).toFixed(1)}%`;
+    out.push({
+      slug: 'startsit', route: '#/season/startsit', title: 'Start/sit accuracy', desc: `${name(s, t[0].team)} set the best lineups (${pct1(t[0].pct)}); ${name(s, t[n - 1].team)} the worst (${pct1(t[n - 1].pct)}).`,
+      card: {
+        layout: 'rows', kicker: `Start/sit accuracy  ·  weeks 1-${startSit.through}  ·  points vs best possible lineup`, foot: `${site}  ·  every week's lineup, graded`,
+        rows: pick.map((x) => ({ label: name(s, x.team), value: pct1(x.pct), color: x.pct >= t[Math.floor(n / 2)].pct ? GOOD : BAD, icon: teamIcon(s, x.team),
+          sub: `${(x.optimal - x.points).toFixed(1)} pts left on the bench${x.costly ? `  ·  ${x.costly} loss${x.costly > 1 ? 'es' : ''} from lineup calls` : ''}` })),
+      },
+    });
+  });
+  const call = startSit?.calls[0];
+  if (call?.benched && call.started) safe(() => {
+    const b = call.benched!, st = call.started!;
+    out.push({
+      slug: 'startsit-worst', route: '#/season/startsit', title: `Costliest call: ${name(s, call.teamId)} benched ${b.name}`,
+      desc: `Week ${call.week}: ${b.name} scored ${b.points.toFixed(1)} on the bench; ${st.name} scored ${st.points.toFixed(1)} in the lineup.${call.costly ? ' The right lineup would have won.' : ''}`,
+      card: {
+        layout: 'player', kicker: `Costliest start/sit call  ·  week ${call.week}`, foot: `${site}  ·  every week's lineup, graded`,
+        head: head({ id: b.id, pos: b.pos, pro: b.pro }), badge: teamIcon(s, call.teamId), name: b.name,
+        line: `benched by ${name(s, call.teamId)} for ${st.name}`,
+        stats: [{ label: 'on the bench', value: b.points.toFixed(1), color: GOOD }, { label: `${st.name.split(' ').slice(-1)[0]} started`, value: st.points.toFixed(1), color: BAD }, { label: 'team pts left', value: call.left.toFixed(1), color: GOLD }],
+        note: call.costly ? 'The best lineup would have won the game' : undefined,
+      },
     });
   });
 

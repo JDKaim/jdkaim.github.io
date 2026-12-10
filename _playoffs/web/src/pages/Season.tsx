@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Section, ShareButton, TeamLogo } from '../components';
 import { dataUrl, pts, teamMap, type LeagueState } from '../lib';
+import type { StartSit } from '../../../server/src/startsit';
 import type { ReviewDraftPick, ReviewPickup, ReviewPlayer, ReviewTrade, SeasonReview } from '../../../server/src/types';
 
-type Tab = 'office' | 'trades' | 'calc' | 'pickups' | 'draft';
-const TABS: [Tab, string][] = [['office', 'Front office'], ['trades', 'Trades'], ['calc', 'Trade calculator'], ['pickups', 'Pickups'], ['draft', 'Draft']];
+type Tab = 'office' | 'trades' | 'calc' | 'pickups' | 'draft' | 'startsit';
+const TABS: [Tab, string][] = [['office', 'Front office'], ['trades', 'Trades'], ['calc', 'Trade calculator'], ['pickups', 'Pickups'], ['draft', 'Draft'], ['startsit', 'Start/sit']];
 
 const GRADES = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D', 'F'];
 const CUTS = [40, 25, 15, 8, 3, -3, -8, -15, -25, -40];
@@ -233,6 +234,77 @@ function Calculator({ r, s, init }: { r: SeasonReview; s: LeagueState; init: str
   );
 }
 
+function StartSitTab({ s }: { s: LeagueState }) {
+  const [d, setD] = useState<StartSit | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    fetch(dataUrl('startsit.json', s.updatedAt)).then((r) => (r.ok ? r.json() : null)).then((x) => alive && setD(x)).catch(() => alive && setD(null));
+    return () => { alive = false; };
+  }, [s.updatedAt]);
+  const teams = teamMap(s);
+  if (d === undefined) return <div class="muted">Loading…</div>;
+  if (!d) return <Section title="Start/sit accuracy"><div class="card muted">Not ready yet. It's built with the next refresh.</div></Section>;
+  const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  const weeks = [...new Set(d.teams.flatMap((t) => t.byWeek.map((w) => w[0])))].sort((a, b) => a - b);
+  return (
+    <>
+      <Section title="Start/sit accuracy" sub={`Each week's score against the best lineup the same roster could have started, with hindsight (weeks 1-${d.through}). Like Sleeper's lineup efficiency. "Lineup losses" are games the best lineup would have won.`}>
+        <div class="share-head sr-share-row"><ShareButton slug="startsit" label="Share" /></div>
+        <div class="card table-wrap">
+          <table class="table ss-table">
+            <thead><tr><th>Team</th><th class="num">Accuracy</th><th class="num sr-hide-sm">Left on bench</th><th class="num sr-hide-sm">Perfect weeks</th><th class="num"><span class="sr-hide-sm">Lineup </span>losses</th><th class="num">Grade</th></tr></thead>
+            <tbody>
+              {d.teams.map((t, k) => (
+                <tr key={t.team}>
+                  <td><span class="sr-team"><TeamLogo team={teams.get(t.team)} size={24} /><a href={`#/team/${t.team}`}>{teams.get(t.team)?.name ?? `Team ${t.team}`}</a></span></td>
+                  <td class="num"><b>{pct(t.pct)}</b></td>
+                  <td class="num sr-hide-sm">{pts(t.optimal - t.points)}</td>
+                  <td class="num sr-hide-sm">{t.perfect}</td>
+                  <td class="num">{t.costly ? <span class="sr-por down">{t.costly}</span> : '0'}</td>
+                  <td class="num"><Grade g={curved(k, d.teams.length)} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
+      <Section title="Week by week" sub="Darker is closer to the best lineup. A red outline is a loss the best lineup would have won.">
+        <div class="card ss-grid-wrap">
+          <div class="ss-grid" style={{ '--wk': String(weeks.length) } as any}>
+            <span />{weeks.map((w) => <span key={w} class="ss-wk muted small">{w}</span>)}
+            {d.teams.map((t) => [
+              <span key={`n${t.team}`} class="ss-name small"><TeamLogo team={teams.get(t.team)} size={18} />{teams.get(t.team)?.abbrev}</span>,
+              ...weeks.map((w) => {
+                const x = t.byWeek.find((b) => b[0] === w);
+                if (!x) return <span key={`${t.team}-${w}`} class="ss-cell empty" />;
+                const e = x[2] > 0 ? x[1] / x[2] : 1;
+                const lv = e >= 0.995 ? 5 : e >= 0.95 ? 4 : e >= 0.9 ? 3 : e >= 0.85 ? 2 : e >= 0.8 ? 1 : 0;
+                return <span key={`${t.team}-${w}`} class={`ss-cell l${lv}${x[3] === 2 ? ' costly' : ''}`} title={`Week ${w}: ${pts(x[1])} of ${pts(x[2])} possible (${pct(e)})${x[3] === 2 ? ', the best lineup would have won' : ''}`} />;
+              }),
+            ])}
+          </div>
+        </div>
+      </Section>
+      {d.calls.length > 0 && (
+        <Section title="Costliest calls" sub="The bench player who would have helped most, and who started instead.">
+          <div class="card">
+            {d.calls.map((c, k) => (
+              <div key={k} class="sr-row">
+                {c.benched && <Shot p={{ id: c.benched.id, name: c.benched.name, pos: c.benched.pos, pro: 0 }} />}
+                <div class="sr-who">
+                  <span class="sr-name"><b>{c.benched?.name ?? 'Bench'}</b>{k === 0 && <ShareButton slug="startsit-worst" />}</span>
+                  <span class="muted small">Week {c.week} · {teams.get(c.teamId)?.name} · {pts(c.benched?.points ?? 0)} on the bench{c.started ? `, ${c.started.name} started for ${pts(c.started.points)}` : ''}</span>
+                </div>
+                <div class="sr-end">{c.costly && <span class="sr-grade g-f sr-hide-sm" title="The best lineup would have won">cost the game</span>}<span class="sr-por down big">−{pts(c.left)}</span></div>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+    </>
+  );
+}
+
 export function Season({ s, tab, rest = [] }: { s: LeagueState; tab?: string; rest?: string[] }) {
   const r = useReview(s.season, s.updatedAt);
   const t: Tab = (TABS.find(([k]) => k === tab)?.[0]) ?? 'office';
@@ -260,6 +332,7 @@ export function Season({ s, tab, rest = [] }: { s: LeagueState; tab?: string; re
         </Section>
       )}
       {t === 'calc' && <Calculator r={r} s={s} init={rest} />}
+      {t === 'startsit' && <StartSitTab s={s} />}
       {t === 'pickups' && (
         <>
           <Section title="Best pickups" sub="Waiver and free-agent adds, by points added in the lineup while on the team.">

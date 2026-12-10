@@ -4,6 +4,7 @@
 // exists (a production build), bakes the link-preview tags and the content security policy into it.
 // DATA_DIR (default ./data) keeps what has to outlive a run: odds history, built recaps and completed box scores.
 // In CI it is carried between runs by the Actions cache; anything missing there is seeded from the live site.
+import { buildStartSit, type StartSit } from './startsit.js';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -258,10 +259,18 @@ async function main() {
   } catch (e) {
     console.warn('review skipped:', (e as Error).message);
   }
+  // Start/sit accuracy for the season, from the recaps.
+  let startSit: StartSit | null = null;
+  try {
+    startSit = buildStartSit(recapBodies);
+    if (startSit) writeFileSync(join(DATA_OUT, 'startsit.json'), JSON.stringify(startSit));
+  } catch (e) {
+    console.warn('start/sit skipped:', (e as Error).message);
+  }
   // Share pages with their own link previews (a matchup, a trade, a big game).
   try {
     const t1 = Date.now();
-    const shares = buildShares({ s, review, recaps: recapBodies, history: history!, plays: store.plays?.byPlayer ?? null });
+    const shares = buildShares({ s, review, startSit, recaps: recapBodies, history: history!, plays: store.plays?.byPlayer ?? null });
     const r = await writeShares(shares, OUT_DIR, join(DATA_DIR, 'share'), SITE_URL || 'http://localhost:4173', ASSETS_DIR, CSP);
     console.log(`share pages: ${shares.length} (${r.drawn} pictures drawn, ${r.fetched} fetched, in ${Date.now() - t1}ms)`);
   } catch (e) {
