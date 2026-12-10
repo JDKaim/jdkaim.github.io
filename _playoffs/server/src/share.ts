@@ -11,6 +11,10 @@ export interface Row { label: string; value?: string; sub?: string; color?: stri
 export interface CardSpec { kicker: string; headline?: string; rows: Row[]; foot: string }
 export interface Share { slug: string; route: string; title: string; desc: string; card: CardSpec }
 
+/** Bumped when the card drawing changes, so cached pictures are drawn again. */
+const CARD_V = 1;
+const SLUG = /^[a-z0-9-]{1,80}$/;
+
 const WHITE: RGB = [240, 243, 248], MUTED: RGB = [139, 150, 168];
 const GOOD = '#3ccf91', BAD = '#ff7a7b', GOLD = '#f2b84b', BLUE = '#5aa9ff';
 const GRADE_COLOR: Record<string, string> = { A: '#2fd05a', B: '#5fb0ff', C: '#f2b84b', D: '#f0894a', F: '#ff7a7b', I: '#8b96a8' };
@@ -64,11 +68,13 @@ const week = (sp: number) => (sp <= 14 ? `Week ${sp}` : `Week ${sp}`);
 /** Everything worth sharing right now. */
 export function buildShares(s: LeagueState, review: SeasonReview | null, recaps: any[]): Share[] {
   const out: Share[] = [];
+  /** Runs one card's builder; a bad item is skipped instead of costing every share page. */
+  const safe = (f: () => void) => { try { f(); } catch (e) { console.warn('share card skipped:', (e as Error).message); } };
   const site = 'jdkaim.com/playoffs';
 
   // Playoff matchups with a box score: the score (or the odds before kickoff).
-  for (const m of s.matchups) {
-    if (m.awayId == null || !m.boxes || m.isEstimated) continue;
+  for (const m of s.matchups) safe(() => {
+    if (m.awayId == null || !m.boxes || m.isEstimated) return;
     const hp = m.homeWinProb ?? 0.5;
     const started = m.status !== 'upcoming';
     const lead = m.homePoints >= m.awayPoints ? m.homeId : m.awayId;
@@ -81,7 +87,7 @@ export function buildShares(s: LeagueState, review: SeasonReview | null, recaps:
     const title = m.status === 'final' ? `${name(s, m.winnerId)} beat ${name(s, m.winnerId === m.homeId ? m.awayId : m.homeId)}`
       : started ? `${name(s, lead)} leads ${name(s, lead === m.homeId ? m.awayId : m.homeId)}` : `${name(s, m.homeId)} vs ${name(s, m.awayId)}`;
     out.push({ slug: `game-${m.id}`, route: `#/game/${m.id}`, title, desc: `${m.label}: ${name(s, m.homeId)} ${m.homePoints.toFixed(1)}, ${name(s, m.awayId)} ${m.awayPoints.toFixed(1)}.`, card: { kicker: kick, headline: m.status === 'upcoming' ? undefined : title, rows, foot: `${site}  ·  live scores and odds` } });
-  }
+  });
 
   // Big games this week: any rostered player with 20+ points.
   const seen = new Set<number>();
@@ -107,8 +113,8 @@ export function buildShares(s: LeagueState, review: SeasonReview | null, recaps:
   }
 
   // Weekly recaps: the high score, blowout and upset, and each game's result.
-  for (const r of recaps) {
-    if (!r?.complete || !Array.isArray(r.games)) continue;
+  for (const r of recaps) safe(() => {
+    if (!r?.complete || !Array.isArray(r.games)) return;
     const g = (id: string) => r.games.find((x: any) => x.id === id);
     const res = (x: any) => (x.homePoints >= x.awayPoints ? [x.homeId, x.awayId, x.homePoints, x.awayPoints] : [x.awayId, x.homeId, x.awayPoints, x.homePoints]);
     const rows: Row[] = [];
@@ -133,12 +139,14 @@ export function buildShares(s: LeagueState, review: SeasonReview | null, recaps:
         },
       });
     }
-  }
+  });
 
   if (review) {
     // Trades, graded for each side.
     const through = review.through;
-    for (const t of review.trades) {
+    const tradeSlugs = new Map<string, number>();
+    for (const t of review.trades) safe(() => {
+      if (!t.sides.length || t.sides.some((x) => !Number.isFinite(x.team))) return;
       const early = t.week > through || t.sides.every((x) => x.got.every((g) => g.starts === 0));
       const net = (x: (typeof t.sides)[number]) => x.por - t.sides.filter((o) => o !== x).reduce((a, o) => a + o.por, 0) / Math.max(1, t.sides.length - 1);
       const best = [...t.sides].sort((a, b) => b.por - a.por)[0];
@@ -147,12 +155,12 @@ export function buildShares(s: LeagueState, review: SeasonReview | null, recaps:
         sub: `got ${x.got.map((g) => g.player.name).join(', ') || 'nobody who stayed'}`,
       }));
       out.push({
-        slug: `trade-${t.week}-${t.sides.map((x) => x.team).join('-')}`, route: '#/season/trades',
+        slug: tradeSlug(t, tradeSlugs), route: '#/season/trades',
         title: early ? `Trade: ${t.sides.map((x) => name(s, x.team)).join(' and ')}` : `Trade grades: ${t.sides.map((x) => `${name(s, x.team)} ${gradeOf(net(x))}`).join(', ')}`,
         desc: t.sides.map((x) => `${name(s, x.team)} got ${x.got.map((g) => g.player.name).join(', ')}`).join('; '),
         card: { kicker: `Trade before week ${t.week}  ·  points added in the lineup since`, headline: early ? 'Too soon to tell' : `${name(s, best.team)} won the trade`, rows, foot: `${site}  ·  every trade, graded` },
       });
-    }
+    });
     // The best pickups.
     for (const p of [...review.pickups].sort((a, b) => b.por - a.por).slice(0, 8)) {
       out.push({
@@ -179,6 +187,7 @@ export function buildShares(s: LeagueState, review: SeasonReview | null, recaps:
     }
     // Front office rankings.
     const rows = [...review.teams].map((t) => ({ t, v: t.draft + t.pickups + t.trades })).sort((a, b) => b.v - a.v);
+    if (rows.length) safe(() => {
     const CURVE = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'F'];
     out.push({
       slug: 'office', route: '#/season/office', title: 'Front office rankings', desc: rows.slice(0, 3).map((x) => name(s, x.t.team)).join(', ') + ' lead the league.',
@@ -187,8 +196,18 @@ export function buildShares(s: LeagueState, review: SeasonReview | null, recaps:
         rows: rows.slice(0, 4).map((x, k) => ({ label: name(s, x.t.team), value: signed(x.v), color: [GOLD, BLUE, GOOD, '#c792ea'][k], grade: CURVE[Math.floor((k / rows.length) * CURVE.length)], bar: x.v / Math.max(1, rows[0].v) })),
       },
     });
+    });
   }
   return out;
+}
+
+/** A trade's share slug: week and teams, with a counter when the same teams trade twice in a week (the season page
+ *  numbers them the same way, in the same order). */
+export function tradeSlug(t: { week: number; sides: { team: number }[] }, seen: Map<string, number>) {
+  const base = `trade-${t.week}-${t.sides.map((x) => x.team).join('-')}`;
+  const n = (seen.get(base) ?? 0) + 1;
+  seen.set(base, n);
+  return n > 1 ? `${base}-${n}` : base;
 }
 
 const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -204,7 +223,8 @@ export function writeShares(shares: Share[], outDir: string, cacheDir: string, b
   let drawn = 0;
   const index: Record<string, string> = {};
   for (const sh of shares) {
-    const h = createHash('sha1').update(JSON.stringify(sh.card)).digest('hex').slice(0, 10);
+    if (!SLUG.test(sh.slug) || !sh.route.startsWith('#/')) continue;
+    const h = createHash('sha1').update(`${CARD_V}:${JSON.stringify(sh.card)}`).digest('hex').slice(0, 10);
     const img = `${sh.slug}-${h}.png`;
     const cached = join(cacheDir, img);
     if (!existsSync(cached)) { writeFileSync(cached, renderCard(sh.card, webDir)); drawn++; }
@@ -225,8 +245,9 @@ export function writeShares(shares: Share[], outDir: string, cacheDir: string, b
 <meta property="og:image:height" content="${H}" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta http-equiv="refresh" content="0; url=../${esc(sh.route)}" />
-</head><body style="background:#0b0e13;color:#f0f3f8;font-family:system-ui,sans-serif">
-<p><a style="color:#5aa9ff" href="../${esc(sh.route)}">${esc(sh.title)}</a></p>
+<meta name="color-scheme" content="dark light" />
+</head><body>
+<p><a href="../${esc(sh.route)}">${esc(sh.title)}</a></p>
 </body></html>
 `);
     index[sh.slug] = sh.route;

@@ -70,7 +70,7 @@ function Office({ r, s }: { r: SeasonReview; s: LeagueState }) {
   );
 }
 
-function TradeCard({ t, s, through }: { t: ReviewTrade; s: LeagueState; through: number }) {
+function TradeCard({ t, s, through, slug }: { t: ReviewTrade; s: LeagueState; through: number; slug: string }) {
   const teams = teamMap(s);
   const best = Math.max(...t.sides.map((x) => x.por));
   const second = [...t.sides.map((x) => x.por)].sort((a, b) => b - a)[1] ?? 0;
@@ -80,7 +80,7 @@ function TradeCard({ t, s, through }: { t: ReviewTrade; s: LeagueState; through:
     <div class="card sr-trade">
       <div class="sr-trade-head">
         <b>Before week {t.week}{t.sides.length > 2 ? ` · ${t.sides.length} teams` : ''}</b>
-        <span class="muted small sr-trade-meta"><ShareButton slug={`trade-${t.week}-${t.sides.map((x) => x.team).join('-')}`} />{early ? 'too soon to tell' : winner ? <>won by <b>{teams.get(winner.team)?.name}</b>, {pts(best - second)} pts</> : 'about even so far'}</span>
+        <span class="muted small sr-trade-meta"><ShareButton slug={slug} />{early ? 'too soon to tell' : winner ? <>won by <b>{teams.get(winner.team)?.name}</b>, {pts(best - second)} pts</> : 'about even so far'}</span>
       </div>
       <div class="sr-sides" style={{ gridTemplateColumns: `repeat(${Math.min(3, t.sides.length)}, minmax(0, 1fr))` }}>
         {t.sides.map((x) => (
@@ -133,6 +133,17 @@ function DraftRow({ d, s, share }: { d: ReviewDraftPick; s: LeagueState; share?:
       <div class="sr-end">{share && <ShareButton slug={`steal-${d.player.id}`} />}<Por v={d.vsSlot} big /><Grade g={gradeOf(d.vsSlot, 4)} /></div>
     </div>
   );
+}
+
+/** Share slugs for the trades, numbered like the build does (server/src/share.ts tradeSlug). */
+function tradeSlugs(trades: ReviewTrade[]) {
+  const seen = new Map<string, number>();
+  return trades.map((t) => {
+    const base = `trade-${t.week}-${t.sides.map((x) => x.team).join('-')}`;
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return n > 1 ? `${base}-${n}` : base;
+  });
 }
 
 type Rp = SeasonReview['rostered'][number];
@@ -230,7 +241,7 @@ export function Season({ s, tab }: { s: LeagueState; tab?: string }) {
       {t === 'office' && <Office r={r} s={s} />}
       {t === 'trades' && (
         <Section title={`Trades (${r.trades.length})`} sub={r.trades.every((x) => x.exact) ? "Each side's points added by what it got, from the trade on. A player flipped again before playing a game for the team counts as zero." : "Each side's points added by what it got, from the trade on. Read from week-to-week rosters: deals in the same week that share a team are shown together."}>
-          <div class="sr-list">{[...r.trades].reverse().map((x, k) => <TradeCard key={k} t={x} s={s} through={r.through} />)}</div>
+          <div class="sr-list">{tradeSlugs(r.trades).map((slug, k) => [r.trades[k], slug] as const).reverse().map(([x, slug]) => <TradeCard key={slug} t={x} s={s} through={r.through} slug={slug} />)}</div>
         </Section>
       )}
       {t === 'calc' && <Calculator r={r} s={s} />}
