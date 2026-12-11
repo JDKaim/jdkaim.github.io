@@ -747,3 +747,7 @@ td .down { color: var(--bad); font-weight: 700; }
 .pl-log td, .pl-log th { white-space: nowrap; }
 .pl-log tr.active td { background: rgba(90, 169, 255, 0.08); }
 .inj.dnp { background: rgba(235, 98, 99, 0.15); color: #ff7a7b; }
+.pl-weeks { margin-top: 12px; }
+.pl-note { margin-bottom: 12px; padding: 10px 14px; }
+.back-row { display: flex; gap: 18px; flex-wrap: wrap; }
+@media (max-width: 480px) { .pl-log td:nth-child(2) { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; } }

@@ -46,7 +46,7 @@ function WeekTabs({ id, entry, now, active }: { id: number; entry: PlayerWeeks[s
   if (weeks.length < 2) return null;
   return (
     <div class="rc-weeks pl-weeks">
-      {weeks.map((w) => <a key={w} href={`#/player/${id}/${w}`} class={w === active ? 'active' : ''}>{w === now ? `Wk ${w} (now)` : w >= 14 ? `Wk ${w}` : w}</a>)}
+      {weeks.map((w) => <a key={w} href={`#/player/${id}/${w}`} class={w === active ? 'active' : ''}>{w === now ? `Wk ${w} (now)` : `Wk ${w}`}</a>)}
     </div>
   );
 }
@@ -60,15 +60,15 @@ function SeasonLog({ s, id, entry, active }: { s: LeagueState; id: number; entry
     <Section title="Season log" sub={`Fantasy points each finished week, and whether he was in the lineup (${pts(total)} points while starting).`}>
       <div class="card table-wrap">
         <table class="table pl-log">
-          <thead><tr><th>Week</th><th>Fantasy team</th><th class="num">Points</th><th class="num">ESPN proj.</th><th>Lineup</th></tr></thead>
+          <thead><tr><th>Week</th><th>Fantasy team</th><th class="num">Points</th><th class="num sr-hide-sm">ESPN proj.</th><th>Lineup</th></tr></thead>
           <tbody>
             {entry.w.map(([w, t, mid, p, pr, st, pl]) => (
               <tr key={w} class={w === active ? 'active' : ''}>
-                <td><a href={`#/player/${id}/${w}`}>Week {w}</a></td>
+                <td><a href={`#/player/${id}/${w}`}><span class="sr-hide-sm">Week </span>{w}</a></td>
                 <td><a href={`#/game/${mid}/${w}`}>{teams.get(t)?.name ?? '?'}</a></td>
                 <td class="num"><b>{pts(p)}</b></td>
-                <td class="num muted">{pts(pr)}</td>
-                <td class={st ? '' : 'muted'}>{st ? 'started' : 'bench'}{pl === 0 && <span class="inj dnp">DNP</span>}</td>
+                <td class="num muted sr-hide-sm">{pts(pr)}</td>
+                <td class={st ? '' : 'muted'}>{st ? 'started' : 'bench'}{pl === 0 && <span class="inj dnp">DNP</span>}{pl === -1 && <span class="inj dnp">BYE</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -79,7 +79,7 @@ function SeasonLog({ s, id, entry, active }: { s: LeagueState; id: number; entry
 }
 
 /** A finished week: his line from that week's box score, and his plays from that game. */
-function PastPlayer({ s, id, week, entry }: { s: LeagueState; id: number; week: number; entry: PlayerWeeks[string] }) {
+function PastPlayer({ s, id, week, entry, note }: { s: LeagueState; id: number; week: number; entry: PlayerWeeks[string]; note?: string }) {
   const a = useWeekArchive(s, week);
   const teams = teamMap(s);
   const row = entry.w.find((x) => x[0] === week)!;
@@ -93,6 +93,7 @@ function PastPlayer({ s, id, week, entry }: { s: LeagueState; id: number; week: 
   const rosteredNow = s.matchups.some((x) => Object.values(x.boxes ?? {}).some((l) => l.some((b) => b.scoringPeriod === now && [...b.starters, ...b.bench].some((q) => q.id === id))));
   return (
     <>
+      {note && <div class="card muted small pl-note">{note}</div>}
       <div class="pl-hero card">
         {p ? <Headshot p={p} size={96} /> : <Headshot p={{ id, name: entry.n, pos: entry.p } as any} size={96} />}
         <div class="pl-hero-info">
@@ -108,7 +109,8 @@ function PastPlayer({ s, id, week, entry }: { s: LeagueState; id: number; week: 
           <div><span class="stat">{pts(row[3])}</span><span class="muted small">fantasy points</span></div>
           <div><span class="stat muted-stat">{pts(row[4])}</span><span class="muted small">ESPN's projection</span></div>
           {p?.ours != null && <div><span class="stat">{pts(p.ours)}</span><span class="muted small">our projection</span></div>}
-          <div><span class={`stat ${diff >= 0 ? 'up' : 'down'}`}>{diff >= 0 ? '+' : '−'}{pts(Math.abs(diff))}</span><span class="muted small">vs ESPN</span></div>
+          {row[6] === 1 ? <div><span class={`stat ${diff >= 0 ? 'up' : 'down'}`}>{diff >= 0 ? '+' : '−'}{pts(Math.abs(diff))}</span><span class="muted small">vs ESPN</span></div>
+            : <div><span class="stat down">{row[6] === -1 ? 'Bye' : "Didn't play"}</span><span class="muted small">{row[6] === -1 ? 'his NFL team was off' : 'never got into his NFL game'}</span></div>}
         </div>
         {rosteredNow && <div class="muted small wk-links"><a href={`#/player/${id}`}>This week →</a></div>}
       </Section>
@@ -144,7 +146,7 @@ function CurrentPlayer({ s, id, sp: spArg, entry, fallback }: { s: LeagueState; 
   const o = sp != null ? rows[sp] : null;
   const loaded = weeks.every((w) => w in rows);
   if (!o) {
-    if (loaded && fallback != null && entry) return <PastPlayer s={s} id={id} week={fallback} entry={entry} />;
+    if (loaded && fallback != null && entry) return <PastPlayer s={s} id={id} week={fallback} entry={entry} note={spArg != null && spArg !== fallback ? `He wasn't on a roster in week ${spArg}. Showing week ${fallback}, his last week on a roster.` : `He isn't on a roster in the league now. Showing week ${fallback}, his last week on a roster.`} />;
     return loaded && fallback !== undefined ? <Empty>This player hasn't been on a roster in the league this season.</Empty> : <div class="loading"><div class="spinner" />Loading the player…</div>;
   }
 

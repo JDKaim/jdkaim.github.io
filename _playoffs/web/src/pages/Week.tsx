@@ -34,13 +34,13 @@ export function WeekPage({ s, week: arg }: { s: LeagueState; week?: number }) {
         : !a ? <div class="card muted">This week's box scores aren't ready yet. They're added a few weeks at a time with each refresh.</div>
         : (
           <>
-            <div class="grid-2">{games.map((m) => <MatchupCard key={m.id} m={m} teams={teams} href={`#/game/${m.id}/${week}`} />)}</div>
-            <Section title="Started but didn't play" sub="Starters who never got into their NFL game (ruled out, inactive or held out) or whose team was on a bye. Each scored 0 for his fantasy team.">
+            <div class="grid-2">{games.map((m) => <MatchupCard key={m.id} m={m} teams={teams} href={`#/game/${m.id}/${week}`} records={a.records ?? null} />)}</div>
+            <Section title="Started but didn't play" sub="Starters who never got into their NFL game (ruled out, inactive, held out or without a team) or whose team was on a bye.">
               <div class="card">
                 {zeros.length ? zeros.map(({ p, t, m }) => (
-                  <a key={`${t}-${p.id}`} class="wk-top" href={`#/game/${m}/${week}`}>
-                    <b>{p.name}</b><span class="muted small">{p.pos} · {p.proTeam} · started by {teams.get(t)?.name}</span><span class="wk-pts"><span class="inj dnp">{p.game.state === 'bye' ? 'BYE' : 'DNP'}</span></span>
-                  </a>
+                  <div key={`${t}-${p.id}`} class="wk-top">
+                    <a href={`#/player/${p.id}/${week}`}><b>{p.name}</b></a><span class="muted small">{p.pos} · {p.proTeam} · started by <a href={`#/game/${m}/${week}`}>{teams.get(t)?.name}</a></span><span class="wk-pts"><span class="inj dnp">{p.game.state === 'bye' ? 'BYE' : 'DNP'}</span></span>
+                  </div>
                 )) : <span class="muted">Every starter played this week.</span>}
               </div>
             </Section>

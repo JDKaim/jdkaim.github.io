@@ -78,7 +78,7 @@ export function GameView({ id, sp, v, pos, done }: { id: number; sp: number; v: 
         <Section title={done ? "Their game" : "Their game so far"} sub="Rebuilt from ESPN's play-by-play. Tackles for loss and a few other small bonuses aren't in the play text, so the total can be off by about a point.">
           <div class="card"><DefenseStats plays={list} d={def} /></div>
         </Section>
-        <Section title="Points allowed" sub={`Every score ${def.opp} put up, against the league's points-allowed tiers. The shaded band is where they stand now.`}>
+        <Section title="Points allowed" sub={`Every score ${def.opp} put up, against the league's points-allowed tiers. ${done ? 'The shaded band is where they finished.' : 'The shaded band is where they stand now.'}`}>
           <div class="card"><PointsAllowed d={def} /></div>
         </Section>
         <Section title={`${def.opp}'s drives`} sub={`Each ${def.opp} possession, from where it started to where it ended, attacking the end zone on the right. Ticks mark sacks (a faint line shows ground lost after one); × marks takeaways.`}>

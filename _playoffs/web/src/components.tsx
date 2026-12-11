@@ -81,7 +81,7 @@ export function StatusPill({ m }: { m: Matchup }) {
   return <span class="pill">{m.isEstimated ? 'Projected' : 'Upcoming'}</span>;
 }
 
-export function MatchupCard({ m, teams, compact, href }: { m: Matchup; teams: Map<number, Team>; compact?: boolean; href?: string }) {
+export function MatchupCard({ m, teams, compact, href, records }: { m: Matchup; teams: Map<number, Team>; compact?: boolean; href?: string; records?: Record<number, [number, number, number]> | null }) {
   const a = teams.get(m.homeId);
   const b = m.awayId != null ? teams.get(m.awayId) : undefined;
   const p = m.homeWinProb ?? 0.5;
@@ -93,7 +93,7 @@ export function MatchupCard({ m, teams, compact, href }: { m: Matchup; teams: Ma
       <TeamLogo team={t} size={compact ? 40 : 52} />
       <div class="mc-team">
         <div class="mc-name">{t?.name ?? 'TBD'}</div>
-        <div class="mc-meta">{t ? `#${t.seed} seed · ${t.wins}-${t.losses}` : ''}</div>
+        <div class="mc-meta">{!t ? '' : records !== undefined ? (records?.[t.id] ? `${records[t.id][0]}-${records[t.id][1]}${records[t.id][2] ? `-${records[t.id][2]}` : ''} after this week` : '') : `#${t.seed} seed · ${t.wins}-${t.losses}`}</div>
       </div>
       <div class="mc-score">
         <div class="big">{showPts ? pts(score) : pts(proj)}</div>

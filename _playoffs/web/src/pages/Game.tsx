@@ -43,13 +43,13 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
 
   return (
     <>
-      <a class="back" href={past ? `#/week/${past.week}` : '#/'}>← {past ? `All of week ${past.week}` : 'All games'}</a>
+      <div class="back-row"><a class="back" href={past ? `#/week/${past.week}` : '#/'}>← {past ? `All of week ${past.week}` : 'All games'}</a>{past && <a class="back" href={`#/recap/${past.week}`}>Week {past.week} recap</a>}</div>
       <div class="game-hero">
         <div class="gh-top"><span class="eyebrow">{m.label} · <span class="nowrap">{past ? (m.label === `Week ${past.week}` ? "Regular season" : `Week ${past.week}`) : weekLabel(m.matchupPeriod)}</span></span><span class="gh-actions">{past ? <ShareButton slug={`result-${m.id}`} /> : <ShareButton slug={`game-${m.id}`} />}<StatusPill m={m} /></span></div>
         <div class="gh-teams">
-          <TeamSide team={a} pts={m.homePoints} proj={m.homeProjected} espn={espnTotal(m, a.id)} won={m.winnerId === a.id} status={m.status} />
+          <TeamSide team={a} pts={m.homePoints} proj={m.homeProjected} espn={espnTotal(m, a.id)} won={m.winnerId === a.id} status={m.status} rec={past ? past.records?.[a.id] ?? null : undefined} />
           <div class="gh-vs">vs</div>
-          <TeamSide team={b} pts={m.awayPoints} proj={m.awayProjected} espn={espnTotal(m, b.id)} won={m.winnerId === b.id} status={m.status} right />
+          <TeamSide team={b} pts={m.awayPoints} proj={m.awayProjected} espn={espnTotal(m, b.id)} won={m.winnerId === b.id} status={m.status} right rec={past ? past.records?.[b.id] ?? null : undefined} />
         </div>
         {m.homeWinProb != null && (
           <div class="gh-prob">
@@ -155,12 +155,13 @@ function TotalProj({ box }: { box: TeamBox }) {
   return <span class="lu-proj">{box.ourProjected != null && <span class="ours small">ours {pts(box.ourProjected)}</span>}<span class="muted small">ESPN {pts(box.projected)}</span></span>;
 }
 
-function TeamSide({ team, pts: score, proj, espn, won, status, right }: { team: any; pts: number; proj: number; espn: number | null; won: boolean; status: string; right?: boolean }) {
+/** rec: a past week's record after that week (null if unknown); undefined for this week (seed and record now). */
+function TeamSide({ team, pts: score, proj, espn, won, status, right, rec }: { team: any; pts: number; proj: number; espn: number | null; won: boolean; status: string; right?: boolean; rec?: [number, number, number] | null }) {
   return (
     <a class={`gh-side ${right ? 'r' : ''} ${status === 'final' && !won ? 'lost' : ''}`} href={`#/team/${team.id}`}>
       <TeamLogo team={team} size={84} />
       <div class="gh-name">{team.name}</div>
-      <div class="gh-meta">#{team.seed} seed · {team.wins}-{team.losses}</div>
+      <div class="gh-meta">{rec === undefined ? `#${team.seed} seed · ${team.wins}-${team.losses}` : rec ? `${rec[0]}-${rec[1]}${rec[2] ? `-${rec[2]}` : ''} after this week` : ''}</div>
       <div class="gh-score">{status === 'upcoming' ? pts(proj) : pts(score)}</div>
       {status !== 'final' && <div class="gh-meta">{status === 'upcoming' ? <span class="ours">our projection</span> : <span class="ours">ours {pts(proj)}</span>}</div>}
       {status !== 'final' && espn != null && <div class="gh-meta">ESPN {pts(espn)}</div>}

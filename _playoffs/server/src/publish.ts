@@ -6,7 +6,7 @@
 // In CI it is carried between runs by the Actions cache; anything missing there is seeded from the live site.
 import { buildWeek, indexPlayers, WEEK_V, type WeekArchive, type WeekPlays } from './weeks.js';
 import { buildStartSit, type StartSit } from './startsit.js';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { buildState, makeStore } from './league.js';
@@ -44,10 +44,20 @@ async function fromSite(path: string): Promise<string | null> {
   const r = await fetch(`${SITE_URL}/${path}?v=${Date.now()}`, { signal: AbortSignal.timeout(20_000) });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`${SITE_URL}/${path}: HTTP ${r.status}`);
-  return r.text();
+  const body = await r.text();
+  if (body.length > 8_000_000) throw new Error(`${SITE_URL}/${path}: too large`);
+  return body;
 }
 
 const parseOr = <T>(body: string, fallback: T): T => { try { return JSON.parse(body); } catch { return fallback; } };
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+/** A past week's archive read back from the cache or the live site: the shape the pages rely on. */
+function validArchive(v: WeekArchive) {
+  return Array.isArray(v.matchups) && Array.isArray(v.nflGames) && v.matchups.every((m) => isObj(m) && typeof m.id === 'string' && /^[\w-]{1,40}$/.test(m.id) && Number.isInteger(m.homeId)
+    && isObj(m.boxes) && Object.values(m.boxes).every((l) => Array.isArray(l) && l.every((b) => isObj(b) && Array.isArray(b.starters) && Array.isArray(b.bench)
+      && [...b.starters, ...b.bench].every((p) => isObj(p) && Number.isInteger(p.id) && typeof p.name === 'string' && Number.isFinite(p.points)))));
+}
+const validPlays = (v: unknown): WeekPlays | null => (isObj(v) && isObj(v.byPlayer) && isObj(v.defense) && Object.values(v.byPlayer).every(Array.isArray) ? v as unknown as WeekPlays : null);
 const readJson = <T>(file: string): T | null => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null);
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
@@ -217,29 +227,44 @@ async function main() {
   try {
     const t0 = Date.now();
     let built = 0;
+    const rec = new Map<number, [number, number, number]>(); // regular-season W-L-T so far
     for (let week = 1; week <= s.lastRecapWeek; week++) {
       const wf = join(DATA_DIR, `week-${cfg.season}-${week}.json`), pf = join(DATA_DIR, `weekplays-${cfg.season}-${week}.json`);
-      const ok = (body: string | null) => { const v = body ? parseOr<WeekArchive | null>(body, null) : null; return v && v.v === WEEK_V && v.week === week && v.season === cfg.season && Array.isArray(v.matchups) ? v : null; };
+      const ok = (body: string | null) => { const v = body ? parseOr<WeekArchive | null>(body, null) : null; return v && v.v === WEEK_V && v.week === week && v.season === cfg.season && validArchive(v) ? v : null; };
       let arch = existsSync(wf) ? ok(readFileSync(wf, 'utf8')) : null;
-      let plays: WeekPlays | null = arch && existsSync(pf) ? parseOr<WeekPlays | null>(readFileSync(pf, 'utf8'), null) : null;
-      if (!arch || !plays) {
+      let plays: WeekPlays | null = arch && existsSync(pf) ? validPlays(parseOr<unknown>(readFileSync(pf, 'utf8'), null)) : null;
+      let keep = true; // cache it (a week built from a failed fetch is published but built again next run)
+      if ((!arch || !plays) && Date.now() - t0 < 4 * 60_000) {
         const site = await fromSite(`data/week-${week}.json`).catch(() => null);
         const sa = ok(site);
         if (sa) {
           const [bp, bd] = await Promise.all([fromSite(`data/plays-${week}.json`).catch(() => null), fromSite(`data/defense-${week}.json`).catch(() => null)]);
-          if (bp && bd) { arch = sa; plays = { byPlayer: parseOr(bp, {}), defense: parseOr(bd, {}) }; }
+          const vp = bp && bd ? validPlays({ byPlayer: parseOr<unknown>(bp, null), defense: parseOr<unknown>(bd, null) }) : null;
+          if (vp) { arch = sa; plays = vp; }
         }
       }
-      if ((!arch || !plays) && built < 14 && Date.now() - t0 < 4 * 60_000) {
+      if ((!arch || !plays) && built < 8 && Date.now() - t0 < 3 * 60_000) {
         const r = await buildWeek(cfg, store, week, s).catch((e) => { console.warn(`week ${week} not built:`, (e as Error).message); return null; });
-        if (r) { arch = r.archive; plays = r.plays; built++; console.log(`week ${week} archived`); }
+        if (r) { arch = r.archive; plays = r.plays; keep = r.complete; built++; console.log(`week ${week} archived${r.complete ? '' : ' (incomplete; retried next run)'}`); }
       }
       if (!arch || !plays) continue;
-      writeFileSync(wf, JSON.stringify(arch));
-      writeFileSync(pf, JSON.stringify(plays));
-      writeFileSync(join(DATA_OUT, `week-${week}.json`), JSON.stringify(arch));
-      writeFileSync(join(DATA_OUT, `plays-${week}.json`), JSON.stringify(plays.byPlayer));
-      writeFileSync(join(DATA_OUT, `defense-${week}.json`), JSON.stringify(plays.defense));
+      if (keep) {
+        writeFileSync(wf, JSON.stringify(arch));
+        writeFileSync(pf, JSON.stringify(plays));
+        // The week's parsed NFL games aren't needed once it's archived.
+        for (const f of readdirSync(DATA_DIR)) if (f.startsWith(`pbp-${cfg.season}-${week}-`)) rmSync(join(DATA_DIR, f), { force: true });
+      }
+      for (const m of arch.matchups) if (m.bracket === 'regular' && m.awayId != null) for (const [t, mine, theirs] of [[m.homeId, m.homePoints, m.awayPoints], [m.awayId, m.awayPoints, m.homePoints]]) {
+        const r = rec.get(t) ?? [0, 0, 0];
+        r[mine > theirs ? 0 : mine < theirs ? 1 : 2]++;
+        rec.set(t, r);
+      }
+      writeFileSync(join(DATA_OUT, `week-${week}.json`), JSON.stringify({ ...arch, records: Object.fromEntries([...rec].map(([t, r]) => [t, [...r]])) }));
+      // When the live week is also finished, its live plays files (written below) stand in for these.
+      if (week !== store.plays?.sp) {
+        writeFileSync(join(DATA_OUT, `plays-${week}.json`), JSON.stringify(plays.byPlayer));
+        writeFileSync(join(DATA_OUT, `defense-${week}.json`), JSON.stringify(plays.defense));
+      }
       archived.push(week);
       archives.push(arch);
     }

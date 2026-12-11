@@ -61,7 +61,7 @@ function App() {
           <a href="#/toilet" class={tab === 'toilet' ? 'active' : ''}>Toilet Bowl</a>
           <a href="#/nfl" class={tab === 'nfl' ? 'active' : ''}>NFL</a>
           <a href="#/plays" class={tab === 'plays' ? 'active' : ''}>Plays</a>
-          <a href="#/week" class={tab === 'week' ? 'active' : ''}>Weeks</a>
+          <a href="#/week" class={tab === 'week' || ((tab === 'game' || tab === 'player') && route[2] && Number(route[2]) < s?.currentScoringPeriod!) ? 'active' : ''}>Weeks</a>
           <a href="#/recap" class={tab === 'recap' ? 'active' : ''}>Recap</a>
           <a href="#/season" class={tab === 'season' ? 'active' : ''}>Season</a>
           <a href="#/whatif" class={tab === 'whatif' ? 'active' : ''}>What if</a>

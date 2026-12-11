@@ -8,7 +8,7 @@ import { fetchGameSummary, fetchScoreboard, fetchSettings, type EspnConfig } fro
 import type { DefenseGame, GamePlay, LeagueState, Matchup, NflGame, TeamBox } from './types.js';
 
 /** Bumped when the archive's shape changes, so cached weeks are built again. */
-export const WEEK_V = 2;
+export const WEEK_V = 3;
 
 export interface WeekArchive {
   v: number;
@@ -18,6 +18,8 @@ export interface WeekArchive {
   matchups: Matchup[];
   /** NFL games that week with final scores. */
   nflGames: NflGame[];
+  /** Each team's regular-season record after this week (added when published, from the earlier weeks). */
+  records?: Record<number, [number, number, number]>;
 }
 export interface WeekPlays { byPlayer: Record<number, GamePlay[]>; defense: Record<number, DefenseGame> }
 
@@ -28,9 +30,11 @@ const matchupPeriodOf = (sp: number, state: LeagueState) =>
 let scoring: any[] | null = null;
 
 /** Builds one finished week from ESPN. */
-export async function buildWeek(cfg: EspnConfig, store: Store, week: number, state: LeagueState): Promise<{ archive: WeekArchive; plays: WeekPlays } | null> {
+export async function buildWeek(cfg: EspnConfig, store: Store, week: number, state: LeagueState): Promise<{ archive: WeekArchive; plays: WeekPlays; complete: boolean } | null> {
   const pro = await getPro(cfg, store);
-  const live = parseScoreboard(await fetchScoreboard(cfg, week).catch(() => null));
+  const board = await fetchScoreboard(cfg, week).catch(() => null);
+  const live = parseScoreboard(board);
+  let complete = board != null;
   const ctx: Ctx = { season: cfg.season, pro, live, now: Date.now() };
   const mp = matchupPeriodOf(week, state);
   const entries = await getBoxEntries(cfg, store, mp, week, true);
@@ -38,18 +42,21 @@ export async function buildWeek(cfg: EspnConfig, store: Store, week: number, sta
   const boxes = new Map<number, TeamBox>();
   const played = new Map<number, boolean>();
   for (const m of entries) for (const side of [m.home, m.away]) {
-    const re = side?.rosterForCurrentScoringPeriod?.entries;
-    if (!re?.length) continue;
-    boxes.set(side.teamId, teamBox(side.teamId, re, week, ctx));
-    for (const e of re) {
+    const raw = side?.rosterForCurrentScoringPeriod?.entries;
+    if (!raw?.length) continue;
+    // A player's NFL team that week (he may have been traded or released since): from that week's stat line.
+    const re = raw.map((e: any) => {
       const p = e.playerPoolEntry?.player;
       const st = (p?.stats ?? []).find((x: any) => x.statSourceId === 0 && x.statSplitTypeId === 1 && x.scoringPeriodId === week);
       if (p?.id != null) played.set(p.id, Number(st?.stats?.['210'] ?? 0) > 0);
-    }
+      if (!p || !(st?.proTeamId > 0) || st.proTeamId === p.proTeamId) return e;
+      return { ...e, playerPoolEntry: { ...e.playerPoolEntry, player: { ...p, proTeamId: st.proTeamId } } };
+    });
+    boxes.set(side.teamId, teamBox(side.teamId, re, week, ctx));
   }
   if (!boxes.size) return null;
   // ESPN reports today's injury status on old box scores, not that week's: leave it off.
-  for (const b of boxes.values()) for (const l of [...b.starters, ...b.bench]) { l.injuryStatus = null; if (l.game.state !== 'bye' && l.game.state !== 'none') l.played = played.get(l.id) ?? true; }
+  for (const b of boxes.values()) for (const l of [...b.starters, ...b.bench]) { l.injuryStatus = null; if (l.game.state !== 'bye') l.played = l.game.state === 'none' ? false : played.get(l.id) ?? true; }
   if (store.snap) annotateBoxes(boxes.values(), Infinity, undefined, store.snap);
 
   const matchups: Matchup[] = [];
@@ -87,7 +94,8 @@ export async function buildWeek(cfg: EspnConfig, store: Store, week: number, sta
   // Plays for every rostered player that week (parsed games are cached by buildPlays).
   let plays: WeekPlays = { byPlayer: {}, defense: {} };
   try {
-    scoring ??= (await fetchSettings(cfg))?.settings?.scoringSettings?.scoringItems ?? [];
+    if (!scoring?.length) scoring = (await fetchSettings(cfg))?.settings?.scoringSettings?.scoringItems ?? null;
+    if (!scoring?.length) throw new Error('no scoring settings');
     const abbrToId = new Map([...pro.values()].map((t) => [t.abbrev, t.id]));
     const roster = [];
     for (const b of boxes.values()) for (const l of [...b.starters, ...b.bench]) {
@@ -97,21 +105,26 @@ export async function buildWeek(cfg: EspnConfig, store: Store, week: number, sta
     const games = nflGames.map((g) => ({ id: g.id, state: 'final', home: abbrToId.get(g.home) ?? -1, away: abbrToId.get(g.away) ?? -1 }));
     plays = await buildPlays(store.dataDir, cfg.season, week, games, roster, makeScorer(scoring!), fetchGameSummary, makeScorer(scoring!, 16));
   } catch (e) {
+    complete = false;
     console.warn(`week ${week} plays skipped:`, (e as Error).message);
   }
-  return { archive: { v: WEEK_V, season: cfg.season, week, matchups, nflGames }, plays };
+  // No plays at all means the play-by-play fetches failed: publish what we have, but try again next run.
+  if (!Object.keys(plays.byPlayer).length) complete = false;
+  return { archive: { v: WEEK_V, season: cfg.season, week, matchups, nflGames }, plays, complete };
 }
 
 /** Each player's weeks in the archive, for the player pages: id -> name, position and one row per week. */
+/** played: 1 played, 0 didn't, -1 bye. */
 export interface PlayerWeeks { [id: string]: { n: string; p: string; w: [week: number, team: number, matchup: string, points: number, projected: number, starter: 0 | 1, played: 0 | 1 | -1][] } }
 
 export function indexPlayers(archives: WeekArchive[]): PlayerWeeks {
-  const out: PlayerWeeks = {};
+  const out: PlayerWeeks = Object.create(null);
   for (const a of [...archives].sort((x, y) => x.week - y.week)) for (const m of a.matchups) for (const [team, list] of Object.entries(m.boxes ?? {})) {
     for (const b of list) for (const p of [...b.starters, ...b.bench]) {
+      if (!Number.isInteger(p.id)) continue;
       const e = (out[p.id] ??= { n: p.name, p: p.pos, w: [] });
       e.n = p.name;
-      e.w.push([a.week, Number(team), m.id, p.points, p.projected, p.starter ? 1 : 0, p.played == null ? -1 : p.played ? 1 : 0]);
+      e.w.push([a.week, Number(team), m.id, p.points, p.projected, p.starter ? 1 : 0, p.game.state === 'bye' ? -1 : p.played === false ? 0 : 1]);
     }
   }
   return out;
