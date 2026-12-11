@@ -66,7 +66,7 @@ export function Recap({ s, week: asked }: { s: LeagueState; week?: number }) {
     return (
       <div class="card rc-game">
         <div class="rc-top"><span class="eyebrow">{g.partial ? `${g.label} · ${g.partial}` : g.label}</span>{!g.partial && <ShareButton slug={`result-${g.id}`} />}</div>
-        <a class="rc-link" href={g.id.startsWith('m') && s.matchups.some((m) => m.id === g.id) ? `#/game/${g.id}` : undefined}>
+        <a class="rc-link" href={g.id.startsWith('m') ? `#/game/${g.id}/${week}` : undefined}>
           <Side id={g.homeId} pts={g.homePoints} won={!g.partial && homeWon} pre={g.homePre} />
           <Side id={g.awayId} pts={g.awayPoints} won={!g.partial && awayWon} pre={1 - g.homePre} />
         </a>

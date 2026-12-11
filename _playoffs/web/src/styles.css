@@ -739,3 +739,10 @@ td .down { color: var(--bad); font-weight: 700; }
 .sr-name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) { .sr-grade.sr-hide-sm, .sr-end .sr-hide-sm { display: none; } }
 @media (max-width: 480px) { .ss-grid { grid-template-columns: 46px repeat(var(--wk, 17), minmax(15px, 1fr)); gap: 3px; } .ss-name img, .ss-name .logo { display: none; } }
+/* Past weeks */
+.wk-links { margin-top: 10px; }
+.wk-top { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 12px; padding: 8px 0; border-bottom: 1px solid #1c2430; color: inherit; }
+.wk-top:last-child { border-bottom: 0; }
+.wk-top .wk-pts { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-weight: 800; font-size: 18px; }
+.pl-log td, .pl-log th { white-space: nowrap; }
+.pl-log tr.active td { background: rgba(90, 169, 255, 0.08); }

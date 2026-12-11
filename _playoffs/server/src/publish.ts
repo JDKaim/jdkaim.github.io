@@ -4,6 +4,7 @@
 // exists (a production build), bakes the link-preview tags and the content security policy into it.
 // DATA_DIR (default ./data) keeps what has to outlive a run: odds history, built recaps and completed box scores.
 // In CI it is carried between runs by the Actions cache; anything missing there is seeded from the live site.
+import { buildWeek, indexPlayers, WEEK_V, type WeekArchive, type WeekPlays } from './weeks.js';
 import { buildStartSit, type StartSit } from './startsit.js';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -209,8 +210,47 @@ async function main() {
     recapBodies.push(parseOr<unknown>(body, null));
   }
 
+  // Past weeks (box scores, NFL finals, plays): each finished week is built once, then reused from the cache or
+  // the live site. Building is capped per run so a cold start doesn't hold up the refresh.
+  const archived: number[] = [];
+  const archives: WeekArchive[] = [];
+  try {
+    const t0 = Date.now();
+    let built = 0;
+    for (let week = 1; week <= s.lastRecapWeek; week++) {
+      const wf = join(DATA_DIR, `week-${cfg.season}-${week}.json`), pf = join(DATA_DIR, `weekplays-${cfg.season}-${week}.json`);
+      const ok = (body: string | null) => { const v = body ? parseOr<WeekArchive | null>(body, null) : null; return v && v.v === WEEK_V && v.week === week && v.season === cfg.season && Array.isArray(v.matchups) ? v : null; };
+      let arch = existsSync(wf) ? ok(readFileSync(wf, 'utf8')) : null;
+      let plays: WeekPlays | null = arch && existsSync(pf) ? parseOr<WeekPlays | null>(readFileSync(pf, 'utf8'), null) : null;
+      if (!arch || !plays) {
+        const site = await fromSite(`data/week-${week}.json`).catch(() => null);
+        const sa = ok(site);
+        if (sa) {
+          const [bp, bd] = await Promise.all([fromSite(`data/plays-${week}.json`).catch(() => null), fromSite(`data/defense-${week}.json`).catch(() => null)]);
+          if (bp && bd) { arch = sa; plays = { byPlayer: parseOr(bp, {}), defense: parseOr(bd, {}) }; }
+        }
+      }
+      if ((!arch || !plays) && built < 14 && Date.now() - t0 < 4 * 60_000) {
+        const r = await buildWeek(cfg, store, week, s).catch((e) => { console.warn(`week ${week} not built:`, (e as Error).message); return null; });
+        if (r) { arch = r.archive; plays = r.plays; built++; console.log(`week ${week} archived`); }
+      }
+      if (!arch || !plays) continue;
+      writeFileSync(wf, JSON.stringify(arch));
+      writeFileSync(pf, JSON.stringify(plays));
+      writeFileSync(join(DATA_OUT, `week-${week}.json`), JSON.stringify(arch));
+      writeFileSync(join(DATA_OUT, `plays-${week}.json`), JSON.stringify(plays.byPlayer));
+      writeFileSync(join(DATA_OUT, `defense-${week}.json`), JSON.stringify(plays.defense));
+      archived.push(week);
+      archives.push(arch);
+    }
+    writeFileSync(join(DATA_OUT, 'player-weeks.json'), JSON.stringify(indexPlayers(archives)));
+  } catch (e) {
+    console.warn('past weeks skipped:', (e as Error).message);
+  }
+
   const meta = {
     updatedAt: s.updatedAt,
+    weeks: archived,
     gameWindows: s.gameWindows ?? [],
     seasonOver: s.seasonOver,
     recaps: recapWeeks,

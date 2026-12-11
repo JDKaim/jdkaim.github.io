@@ -61,7 +61,7 @@ function PlayLog({ plays }: { plays: GamePlay[] }) {
 
 /** The player's game so far: stat line, points over time, a chart of what he did, and the play log. A kicker gets a
  *  kick chart; a team defense gets points allowed through the game and the opponent's drives. */
-export function GameView({ id, sp, v, pos }: { id: number; sp: number; v: number; pos: string }) {
+export function GameView({ id, sp, v, pos, done }: { id: number; sp: number; v: number; pos: string; done?: boolean }) {
   const [plays, setPlays] = useState<GamePlay[] | null>(null);
   const [def, setDef] = useState<DefenseGame | null>(null);
   useEffect(() => {
@@ -75,7 +75,7 @@ export function GameView({ id, sp, v, pos }: { id: number; sp: number; v: number
     const list = plays ?? [];
     return (
       <>
-        <Section title="Their game so far" sub="Rebuilt from ESPN's play-by-play. Tackles for loss and a few other small bonuses aren't in the play text, so the total can be off by about a point.">
+        <Section title={done ? "Their game" : "Their game so far"} sub="Rebuilt from ESPN's play-by-play. Tackles for loss and a few other small bonuses aren't in the play text, so the total can be off by about a point.">
           <div class="card"><DefenseStats plays={list} d={def} /></div>
         </Section>
         <Section title="Points allowed" sub={`Every score ${def.opp} put up, against the league's points-allowed tiers. The shaded band is where they stand now.`}>
@@ -92,7 +92,7 @@ export function GameView({ id, sp, v, pos }: { id: number; sp: number; v: number
   if (pos === 'K') {
     return (
       <>
-        <Section title="His game so far" sub="Rebuilt from ESPN's play-by-play.">
+        <Section title={done ? "His game" : "His game so far"} sub="Rebuilt from ESPN's play-by-play.">
           <div class="card"><KickerStats plays={plays} /></div>
         </Section>
         <Section title="Fantasy points through the game">
@@ -107,7 +107,7 @@ export function GameView({ id, sp, v, pos }: { id: number; sp: number; v: number
   }
   return (
     <>
-      <Section title="His game so far" sub="Rebuilt from ESPN's play-by-play, so totals can differ from the official score by a point here and there (stat corrections, unusual plays).">
+      <Section title={done ? "His game" : "His game so far"} sub="Rebuilt from ESPN's play-by-play, so totals can differ from the official score by a point here and there (stat corrections, unusual plays).">
         <div class="card"><StatLine plays={plays} pos={pos} /></div>
       </Section>
       <Section title="Fantasy points through the game">

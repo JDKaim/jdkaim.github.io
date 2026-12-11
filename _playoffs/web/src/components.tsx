@@ -81,7 +81,7 @@ export function StatusPill({ m }: { m: Matchup }) {
   return <span class="pill">{m.isEstimated ? 'Projected' : 'Upcoming'}</span>;
 }
 
-export function MatchupCard({ m, teams, compact }: { m: Matchup; teams: Map<number, Team>; compact?: boolean }) {
+export function MatchupCard({ m, teams, compact, href }: { m: Matchup; teams: Map<number, Team>; compact?: boolean; href?: string }) {
   const a = teams.get(m.homeId);
   const b = m.awayId != null ? teams.get(m.awayId) : undefined;
   const p = m.homeWinProb ?? 0.5;
@@ -103,7 +103,7 @@ export function MatchupCard({ m, teams, compact }: { m: Matchup; teams: Map<numb
     </div>
   );
   return (
-    <a class={`card matchup-card ${compact ? 'compact' : ''}`} href={m.id.startsWith('tb-') ? '#/toilet' : `#/game/${m.id}`}>
+    <a class={`card matchup-card ${compact ? 'compact' : ''}`} href={href ?? (m.id.startsWith('tb-') ? '#/toilet' : `#/game/${m.id}`)}>
       <div class="mc-top">
         <span class="eyebrow">{m.label}</span>
         <StatusPill m={m} />

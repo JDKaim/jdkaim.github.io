@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { dataUrl, kickoff, pct, pts, teamMap, type LeagueState, type PlayerOutlook } from '../lib';
+import { dataUrl, kickoff, pastV, pct, pts, teamMap, usePlayerWeeks, useWeekArchive, type LeagueState, type PlayerOutlook, type PlayerWeeks } from '../lib';
 import { Empty, Headshot, Section, ShareButton, TeamLogo } from '../components';
 import { GameView } from './GameView';
 
@@ -31,7 +31,94 @@ function over(o: PlayerOutlook, x: number): number {
   return o.over[k];
 }
 
-export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; sp?: number }) {
+/** A player's page: this week's outlook (live state), or any finished week he was on a roster (#/player/<id>/<week>). */
+export function PlayerPage({ s, id, sp }: { s: LeagueState; id: number; sp?: number }) {
+  const pw = usePlayerWeeks(s);
+  const entry = pw?.[id] ?? null;
+  const past = entry?.w.map((x) => x[0]) ?? [];
+  if (sp != null && sp !== s.currentScoringPeriod && past.includes(sp)) return <PastPlayer s={s} id={id} week={sp} entry={entry!} />;
+  return <CurrentPlayer s={s} id={id} sp={sp} entry={entry} fallback={pw == null ? undefined : past.length ? past[past.length - 1] : null} />;
+}
+
+/** Week tabs: every finished week he was rostered, then this week. */
+function WeekTabs({ id, entry, now, active }: { id: number; entry: PlayerWeeks[string] | null; now: number | null; active: number }) {
+  const weeks = [...(entry?.w.map((x) => x[0]) ?? []), ...(now != null ? [now] : [])];
+  if (weeks.length < 2) return null;
+  return (
+    <div class="rc-weeks pl-weeks">
+      {weeks.map((w) => <a key={w} href={`#/player/${id}/${w}`} class={w === active ? 'active' : ''}>{w === now ? `Wk ${w} (now)` : w >= 14 ? `Wk ${w}` : w}</a>)}
+    </div>
+  );
+}
+
+/** His season, week by week (finished weeks). */
+function SeasonLog({ s, id, entry, active }: { s: LeagueState; id: number; entry: PlayerWeeks[string] | null; active?: number }) {
+  if (!entry?.w.length) return null;
+  const teams = teamMap(s);
+  const total = entry.w.reduce((t, x) => t + (x[5] ? x[3] : 0), 0);
+  return (
+    <Section title="Season log" sub={`Fantasy points each finished week, and whether he was in the lineup (${pts(total)} points while starting).`}>
+      <div class="card table-wrap">
+        <table class="table pl-log">
+          <thead><tr><th>Week</th><th>Fantasy team</th><th class="num">Points</th><th class="num">ESPN proj.</th><th>Lineup</th></tr></thead>
+          <tbody>
+            {entry.w.map(([w, t, mid, p, pr, st]) => (
+              <tr key={w} class={w === active ? 'active' : ''}>
+                <td><a href={`#/player/${id}/${w}`}>Week {w}</a></td>
+                <td><a href={`#/game/${mid}/${w}`}>{teams.get(t)?.name ?? '?'}</a></td>
+                <td class="num"><b>{pts(p)}</b></td>
+                <td class="num muted">{pts(pr)}</td>
+                <td class={st ? '' : 'muted'}>{st ? 'started' : 'bench'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}
+
+/** A finished week: his line from that week's box score, and his plays from that game. */
+function PastPlayer({ s, id, week, entry }: { s: LeagueState; id: number; week: number; entry: PlayerWeeks[string] }) {
+  const a = useWeekArchive(s, week);
+  const teams = teamMap(s);
+  const row = entry.w.find((x) => x[0] === week)!;
+  const m = a?.matchups.find((x) => x.id === row[2]);
+  const p = m ? Object.values(m.boxes ?? {}).flatMap((l) => l.flatMap((b) => [...b.starters, ...b.bench])).find((x) => x.id === id) : undefined;
+  const team = teams.get(row[1]);
+  const opp = m ? teams.get(m.homeId === row[1] ? (m.awayId ?? -1) : m.homeId) : undefined;
+  const nfl = p && a ? a.nflGames.find((g) => g.home === p.proTeam || g.away === p.proTeam) : undefined;
+  const now = s.currentScoringPeriod;
+  const diff = row[3] - row[4];
+  const rosteredNow = s.matchups.some((x) => Object.values(x.boxes ?? {}).some((l) => l.some((b) => b.scoringPeriod === now && [...b.starters, ...b.bench].some((q) => q.id === id))));
+  return (
+    <>
+      <div class="pl-hero card">
+        {p ? <Headshot p={p} size={96} /> : <Headshot p={{ id, name: entry.n, pos: entry.p } as any} size={96} />}
+        <div class="pl-hero-info">
+          <h1 class="pl-name">{entry.n}</h1>
+          <div class="muted">{entry.p}{p ? ` · ${p.proTeam}${p.opponent ? ` ${p.opponent.replace(/^@/, '@ ')}` : ''}` : ''}</div>
+          {nfl && nfl.homeScore != null && <span class="pl-game"><b>{nfl.away} {nfl.awayScore ?? 0} – {nfl.home} {nfl.homeScore ?? 0}</b><span class="muted small">Final</span></span>}
+          <a class="pl-team" href={`#/game/${row[2]}/${week}`}><TeamLogo team={team} size={24} /><span>{team?.name ?? '?'}</span><span class="muted small">· {row[5] ? 'started' : 'on the bench'}{opp ? ` vs ${opp.name}` : ''}</span></a>
+        </div>
+      </div>
+      <WeekTabs id={id} entry={entry} now={rosteredNow ? now : null} active={week} />
+      <Section title={`Week ${week}`}>
+        <div class="card pl-tiles">
+          <div><span class="stat">{pts(row[3])}</span><span class="muted small">fantasy points</span></div>
+          <div><span class="stat muted-stat">{pts(row[4])}</span><span class="muted small">ESPN's projection</span></div>
+          {p?.ours != null && <div><span class="stat">{pts(p.ours)}</span><span class="muted small">our projection</span></div>}
+          <div><span class={`stat ${diff >= 0 ? 'up' : 'down'}`}>{diff >= 0 ? '+' : '−'}{pts(Math.abs(diff))}</span><span class="muted small">vs ESPN</span></div>
+        </div>
+        {rosteredNow && <div class="muted small wk-links"><a href={`#/player/${id}`}>This week →</a></div>}
+      </Section>
+      {p && p.game.state !== 'bye' && p.game.state !== 'none' && <GameView key={`${id}-${week}`} id={id} sp={week} v={pastV(s)} pos={entry.p} done />}
+      <SeasonLog s={s} id={id} entry={entry} active={week} />
+    </>
+  );
+}
+
+function CurrentPlayer({ s, id, sp: spArg, entry, fallback }: { s: LeagueState; id: number; sp?: number; entry: PlayerWeeks[string] | null; fallback: number | null | undefined }) {
   const teams = teamMap(s);
   const first = s.currentScoringPeriod;
   const weeks = useMemo(() => {
@@ -56,7 +143,10 @@ export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; s
   const sp = spArg && rows[spArg] ? spArg : have[0];
   const o = sp != null ? rows[sp] : null;
   const loaded = weeks.every((w) => w in rows);
-  if (!o) return loaded ? <Empty>This player isn't on a roster in the league right now.</Empty> : <div class="loading"><div class="spinner" />Loading the player…</div>;
+  if (!o) {
+    if (loaded && fallback != null && entry) return <PastPlayer s={s} id={id} week={fallback} entry={entry} />;
+    return loaded && fallback !== undefined ? <Empty>This player hasn't been on a roster in the league this season.</Empty> : <div class="loading"><div class="spinner" />Loading the player…</div>;
+  }
 
   const team = teams.get(o.teamId);
   const g = sp === first ? s.nflGames?.find((x) => x.home === o.nfl || x.away === o.nfl) : undefined;
@@ -83,11 +173,7 @@ export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; s
         </div>
       </div>
 
-      {have.length > 1 && (
-        <div class="tabs">
-          {have.map((w) => <button key={w} class={w === sp ? 'active' : ''} onClick={() => { location.hash = `#/player/${id}/${w}`; }}>{`Week ${w}`}{w === first ? ' (now)' : ''}</button>)}
-        </div>
-      )}
+      <WeekTabs id={id} entry={entry} now={first} active={sp!} />
 
       {o.state === 'bye' ? (
         <Section title={`Week ${sp}`}><Empty>{o.nfl === 'FA' ? 'He isn\'t on an NFL team right now' : `No NFL game for ${o.nfl} this week`}, so no points.</Empty></Section>
@@ -114,6 +200,7 @@ export function PlayerPage({ s, id, sp: spArg }: { s: LeagueState; id: number; s
           </div>
         </Section>
       )}
+      <SeasonLog s={s} id={id} entry={entry} />
     </>
   );
 }

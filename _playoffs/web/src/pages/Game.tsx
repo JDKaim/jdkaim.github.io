@@ -1,16 +1,30 @@
 import { useState } from 'preact/hooks';
 import { GameStatus, Headshot, LineChart, Section, ShareButton, SplitBar, StatusPill, TeamLogo } from '../components';
-import { espnTotal, pct, pctRest, playerHref, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
+import { espnTotal, pct, pctRest, playerHref, pts, teamMap, useWeekArchive, weekLabel, type HistoryPoint, type LeagueState, type Matchup, type WeekArchive } from '../lib';
 import { LineupHelper } from './Lineup';
 import type { NflGame, PlayerLine, SwingEvent, TeamBox } from '../../../server/src/types';
 import { RootingPanel } from './Rooting';
 import { nflGameFor } from './Nfl';
 
-export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint[]; id: string }) {
+/** A matchup page: this week's from the live state, a past week's (#/game/<id>/<week>) from that week's archive. */
+export function Game({ s, history, id, week }: { s: LeagueState; history: HistoryPoint[]; id: string; week?: number }) {
+  const cur = s.matchups.find((x) => x.id === id);
+  const inState = !!cur && (week == null || Object.values(cur.boxes ?? {}).some((l) => l.some((b) => b.scoringPeriod === week)));
+  const arch = useWeekArchive(s, inState || week == null ? null : week);
+  if (inState) return <GameBody s={s} history={history} m={cur!} />;
+  if (week == null) return <p class="muted">Game not found. <a href="#/">Back home</a></p>;
+  if (arch === undefined) return <div class="loading"><div class="spinner" />Loading week {week}…</div>;
+  const m = arch?.matchups.find((x) => x.id === id);
+  if (!m) return <p class="muted">Game not found. <a href={`#/week/${week}`}>Back to week {week}</a></p>;
+  return <GameBody s={s} history={history} m={m} past={arch!} />;
+}
+
+function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoint[]; m: Matchup; past?: WeekArchive }) {
   const teams = teamMap(s);
-  const m = s.matchups.find((x) => x.id === id);
   const [tab, setTab] = useState<number | null>(null);
-  if (!m || m.awayId == null) return <p class="muted">Game not found. <a href="#/">Back home</a></p>;
+  if (m.awayId == null) return <p class="muted">Game not found. <a href="#/">Back home</a></p>;
+  const nflFor = (p: PlayerLine, sp: number) => (past ? null : nflGameFor(s, p, sp));
+  const wk = past?.week;
   const a = teams.get(m.homeId)!;
   const b = teams.get(m.awayId)!;
   const p = m.homeWinProb ?? 0.5;
@@ -29,9 +43,9 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
 
   return (
     <>
-      <a class="back" href="#/">← All games</a>
+      <a class="back" href={past ? `#/week/${past.week}` : '#/'}>← {past ? `All of week ${past.week}` : 'All games'}</a>
       <div class="game-hero">
-        <div class="gh-top"><span class="eyebrow">{m.label} · <span class="nowrap">{weekLabel(m.matchupPeriod)}</span></span><span class="gh-actions"><ShareButton slug={`game-${m.id}`} /><StatusPill m={m} /></span></div>
+        <div class="gh-top"><span class="eyebrow">{m.label} · <span class="nowrap">{past ? (m.label === `Week ${past.week}` ? "Regular season" : `Week ${past.week}`) : weekLabel(m.matchupPeriod)}</span></span><span class="gh-actions">{past ? <ShareButton slug={`result-${m.id}`} /> : <ShareButton slug={`game-${m.id}`} />}<StatusPill m={m} /></span></div>
         <div class="gh-teams">
           <TeamSide team={a} pts={m.homePoints} proj={m.homeProjected} espn={espnTotal(m, a.id)} won={m.winnerId === a.id} status={m.status} />
           <div class="gh-vs">vs</div>
@@ -94,7 +108,7 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
 
       {boxA && boxB ? (
         <>
-          <Section title="Lineups" sub={m.status === 'upcoming' ? "Each player shows ESPN's projection and ours (ESPN's adjusted for the betting line, plus recent form for QBs and defenses). Team totals use each manager's lineup as set." : "Each player shows ESPN's pregame projection and ours. Live team totals add each starter's expected rest of game to points already scored: ESPN's as the unplayed share of its projection, ours from the live simulation (time left, workload and the score)."}>
+          <Section title="Lineups" sub={past ? "Each player's fantasy points, with ESPN's projection from before the game and how far above or below it he finished." : m.status === 'upcoming' ? "Each player shows ESPN's projection and ours (ESPN's adjusted for the betting line, plus recent form for QBs and defenses). Team totals use each manager's lineup as set." : "Each player shows ESPN's pregame projection and ours. Live team totals add each starter's expected rest of game to points already scored: ESPN's as the unplayed share of its projection, ours from the live simulation (time left, workload and the score)."}>
             <div class="lineup">
               <div class="lu-head">
                 <span><TeamLogo team={a} size={24} /><b>{a.name}</b></span>
@@ -105,9 +119,9 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
                 const pb = boxB.starters[i];
                 return (
                   <div class="lu-row" key={i}>
-                    <PlayerCell p={pa} nfl={nflGameFor(s, pa, sp!)} />
+                    <PlayerCell p={pa} nfl={nflFor(pa, sp!)} week={wk} />
                     <div class="lu-slot">{pa.slot}</div>
-                    {pb ? <PlayerCell p={pb} nfl={nflGameFor(s, pb, sp!)} right /> : <div />}
+                    {pb ? <PlayerCell p={pb} nfl={nflFor(pb, sp!)} week={wk} right /> : <div />}
                   </div>
                 );
               })}
@@ -125,8 +139,8 @@ export function Game({ s, history, id }: { s: LeagueState; history: HistoryPoint
           </div>
 
           <div class="grid-2 tight">
-            <Bench box={boxA} name={a.name} />
-            <Bench box={boxB} name={b.name} />
+            <Bench box={boxA} name={a.name} week={wk} />
+            <Bench box={boxB} name={b.name} week={wk} />
           </div>
         </>
       ) : (
@@ -154,13 +168,13 @@ function TeamSide({ team, pts: score, proj, espn, won, status, right }: { team: 
   );
 }
 
-function PlayerCell({ p, nfl, right }: { p: PlayerLine; nfl: NflGame | null; right?: boolean }) {
+function PlayerCell({ p, nfl, right, week }: { p: PlayerLine; nfl: NflGame | null; right?: boolean; week?: number }) {
   const delta = p.game.state === 'final' ? p.points - p.projected : null;
   return (
     <div class={`pc ${right ? 'r' : ''} ${p.game.state === 'live' ? 'is-live' : ''}`}>
       <Headshot p={p} size={46} />
       <div class="pc-info">
-        <div class="pc-name"><a class="pl-link" href={playerHref(p.id)}>{p.name}</a>{p.injuryStatus && <span class="inj" title={p.injuryStatus.replace('_', ' ')}>{p.injuryStatus.slice(0, 1)}</span>}</div>
+        <div class="pc-name"><a class="pl-link" href={playerHref(p.id, week)}>{p.name}</a>{p.injuryStatus && <span class="inj" title={p.injuryStatus.replace('_', ' ')}>{p.injuryStatus.slice(0, 1)}</span>}</div>
         <div class="pc-meta">{p.pos} · {nfl ? <a href={`#/nfl/${nfl.id}`} title="Who this NFL game matters to">{p.proTeam} {p.opponent ?? ''}</a> : <>{p.proTeam} {p.opponent ?? ''}</>}</div>
         <GameStatus p={p} />
       </div>
@@ -194,7 +208,7 @@ function BoxStats({ box, name }: { box: TeamBox; name: string }) {
   );
 }
 
-function Bench({ box, name }: { box: TeamBox; name: string }) {
+function Bench({ box, name, week }: { box: TeamBox; name: string; week?: number }) {
   return (
     <Section title={`${name} bench`}>
       <div class="bench">
@@ -202,7 +216,7 @@ function Bench({ box, name }: { box: TeamBox; name: string }) {
           <div class="bench-row" key={p.id}>
             <Headshot p={p} size={32} />
             <div class="pc-info">
-              <div class="pc-name">{p.slot === 'IR' ? p.name : <a class="pl-link" href={playerHref(p.id)}>{p.name}</a>}{p.slot === 'IR' && <span class="inj">IR</span>}</div>
+              <div class="pc-name">{p.slot === 'IR' ? p.name : <a class="pl-link" href={playerHref(p.id, week)}>{p.name}</a>}{p.slot === 'IR' && <span class="inj">IR</span>}</div>
               <div class="pc-meta">{p.pos} · {p.proTeam}</div>
             </div>
             <div class="pc-score sm">{p.game.state === 'bye' || p.game.state === 'none' ? <span class="muted">{p.game.state === 'bye' ? 'BYE' : '–'}</span> : p.game.state === 'pre' ? <span class="bench-proj">{p.ours != null && <span class="ours">ours {pts(p.ours)} · </span>}<span class="muted">ESPN</span> {pts(p.projected)}</span> : pts(p.points)}</div>

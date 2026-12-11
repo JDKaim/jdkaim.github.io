@@ -2,9 +2,10 @@ import { useEffect, useState } from 'preact/hooks';
 import type { HistoryPoint, LeagueState, Matchup, PlayerOutlook, Recap, RecapGame, Team } from '../../server/src/types';
 
 export type { HistoryPoint, LeagueState, Matchup, PlayerOutlook, Recap, RecapGame, Team };
+import type { PlayerWeeks, WeekArchive } from '../../server/src/weeks';
 
 /** Link to a player's outlook page (fill-ins and unknown ids get none). */
-export const playerHref = (id: number) => `#/player/${id}`;
+export const playerHref = (id: number, week?: number) => (week ? `#/player/${id}/${week}` : `#/player/${id}`);
 
 const REFRESH_MS = 60_000;
 
@@ -122,3 +123,46 @@ export function roundName(s: LeagueState) {
   const mp = s.currentMatchupPeriod;
   return mp <= 14 ? 'Quarterfinals' : mp === 15 ? 'Semifinals' : 'Championship';
 }
+
+// ---- Past weeks (built once per finished week; see server/src/weeks.ts) ----
+export type { PlayerWeeks, WeekArchive };
+
+/** Finished weeks: 1 through the last recap week. */
+export const pastWeeks = (s: LeagueState) => Array.from({ length: Math.max(0, s.lastRecapWeek ?? s.currentScoringPeriod - 1) }, (_, i) => i + 1);
+/** Version for files that only change when a week is added: refetched at most hourly. */
+const archiveV = (s: LeagueState) => Math.floor(s.updatedAt / 3600_000) * 100 + (s.lastRecapWeek ?? 0);
+
+const weekCache = new Map<string, Promise<WeekArchive | null>>();
+export function loadWeekArchive(s: LeagueState, week: number) {
+  const key = `${week}:${archiveV(s)}`;
+  if (!weekCache.has(key)) weekCache.set(key, fetch(dataUrl(`week-${week}.json`, archiveV(s))).then((r) => (r.ok ? r.json() : null)).catch(() => { weekCache.delete(key); return null; }));
+  return weekCache.get(key)!;
+}
+/** One finished week's matchups with box scores (undefined while loading, null if there's none). */
+export function useWeekArchive(s: LeagueState, week: number | null) {
+  const [got, setGot] = useState<{ week: number | null; a: WeekArchive | null | undefined }>({ week, a: undefined });
+  useEffect(() => {
+    let alive = true;
+    if (week == null) { setGot({ week, a: null }); return; }
+    setGot({ week, a: undefined });
+    loadWeekArchive(s, week).then((a) => alive && setGot({ week, a }));
+    return () => { alive = false; };
+  }, [week, archiveV(s)]);
+  return got.week === week ? got.a : undefined;
+}
+
+let pwCache: { v: number; p: Promise<PlayerWeeks> } | null = null;
+/** Every player's past weeks (week, fantasy team, matchup, points, projection, started). */
+export function usePlayerWeeks(s: LeagueState) {
+  const [pw, setPw] = useState<PlayerWeeks | null>(null);
+  useEffect(() => {
+    const v = archiveV(s);
+    if (!pwCache || pwCache.v !== v) pwCache = { v, p: fetch(dataUrl('player-weeks.json', v)).then((r) => (r.ok ? r.json() : {})).catch(() => ({})) };
+    let alive = true;
+    pwCache.p.then((x) => alive && setPw(x));
+    return () => { alive = false; };
+  }, [archiveV(s)]);
+  return pw;
+}
+/** The archive version, for loading a past week's plays. */
+export const pastV = archiveV;
