@@ -18,6 +18,9 @@ export function WeekPage({ s, week: arg }: { s: LeagueState; week?: number }) {
   const games = (a?.matchups ?? []).filter((m) => m.awayId != null);
   const top = (a?.matchups ?? []).flatMap((m) => Object.entries(m.boxes ?? {}).flatMap(([t, l]) => l.flatMap((b) => b.starters.map((p) => ({ p, t: Number(t) })))))
     .sort((x, y) => y.p.points - x.p.points).slice(0, 5);
+  // Starters who never got on the field (injured, inactive or benched by their NFL team) or were on a bye.
+  const zeros = (a?.matchups ?? []).flatMap((m) => Object.entries(m.boxes ?? {}).flatMap(([t, l]) => l.flatMap((b) => b.starters
+    .filter((p) => p.played === false || p.game.state === 'bye').map((p) => ({ p, t: Number(t), m: m.id })))));
   return (
     <>
       <Section title={`Week ${week}`} sub="Every matchup from a finished week. Open one for both lineups, the bench, and each player's plays from that game.">
@@ -32,6 +35,15 @@ export function WeekPage({ s, week: arg }: { s: LeagueState; week?: number }) {
         : (
           <>
             <div class="grid-2">{games.map((m) => <MatchupCard key={m.id} m={m} teams={teams} href={`#/game/${m.id}/${week}`} />)}</div>
+            <Section title="Started but didn't play" sub="Starters who never got into their NFL game (ruled out, inactive or held out) or whose team was on a bye. Each scored 0 for his fantasy team.">
+              <div class="card">
+                {zeros.length ? zeros.map(({ p, t, m }) => (
+                  <a key={`${t}-${p.id}`} class="wk-top" href={`#/game/${m}/${week}`}>
+                    <b>{p.name}</b><span class="muted small">{p.pos} · {p.proTeam} · started by {teams.get(t)?.name}</span><span class="wk-pts"><span class="inj dnp">{p.game.state === 'bye' ? 'BYE' : 'DNP'}</span></span>
+                  </a>
+                )) : <span class="muted">Every starter played this week.</span>}
+              </div>
+            </Section>
             {top.length > 0 && (
               <Section title="Top scorers">
                 <div class="card">

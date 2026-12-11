@@ -8,7 +8,7 @@ import { fetchGameSummary, fetchScoreboard, fetchSettings, type EspnConfig } fro
 import type { DefenseGame, GamePlay, LeagueState, Matchup, NflGame, TeamBox } from './types.js';
 
 /** Bumped when the archive's shape changes, so cached weeks are built again. */
-export const WEEK_V = 1;
+export const WEEK_V = 2;
 
 export interface WeekArchive {
   v: number;
@@ -36,13 +36,20 @@ export async function buildWeek(cfg: EspnConfig, store: Store, week: number, sta
   const entries = await getBoxEntries(cfg, store, mp, week, true);
 
   const boxes = new Map<number, TeamBox>();
+  const played = new Map<number, boolean>();
   for (const m of entries) for (const side of [m.home, m.away]) {
     const re = side?.rosterForCurrentScoringPeriod?.entries;
-    if (re?.length) boxes.set(side.teamId, teamBox(side.teamId, re, week, ctx));
+    if (!re?.length) continue;
+    boxes.set(side.teamId, teamBox(side.teamId, re, week, ctx));
+    for (const e of re) {
+      const p = e.playerPoolEntry?.player;
+      const st = (p?.stats ?? []).find((x: any) => x.statSourceId === 0 && x.statSplitTypeId === 1 && x.scoringPeriodId === week);
+      if (p?.id != null) played.set(p.id, Number(st?.stats?.['210'] ?? 0) > 0);
+    }
   }
   if (!boxes.size) return null;
   // ESPN reports today's injury status on old box scores, not that week's: leave it off.
-  for (const b of boxes.values()) for (const l of [...b.starters, ...b.bench]) l.injuryStatus = null;
+  for (const b of boxes.values()) for (const l of [...b.starters, ...b.bench]) { l.injuryStatus = null; if (l.game.state !== 'bye' && l.game.state !== 'none') l.played = played.get(l.id) ?? true; }
   if (store.snap) annotateBoxes(boxes.values(), Infinity, undefined, store.snap);
 
   const matchups: Matchup[] = [];
@@ -96,7 +103,7 @@ export async function buildWeek(cfg: EspnConfig, store: Store, week: number, sta
 }
 
 /** Each player's weeks in the archive, for the player pages: id -> name, position and one row per week. */
-export interface PlayerWeeks { [id: string]: { n: string; p: string; w: [week: number, team: number, matchup: string, points: number, projected: number, starter: 0 | 1][] } }
+export interface PlayerWeeks { [id: string]: { n: string; p: string; w: [week: number, team: number, matchup: string, points: number, projected: number, starter: 0 | 1, played: 0 | 1 | -1][] } }
 
 export function indexPlayers(archives: WeekArchive[]): PlayerWeeks {
   const out: PlayerWeeks = {};
@@ -104,7 +111,7 @@ export function indexPlayers(archives: WeekArchive[]): PlayerWeeks {
     for (const b of list) for (const p of [...b.starters, ...b.bench]) {
       const e = (out[p.id] ??= { n: p.name, p: p.pos, w: [] });
       e.n = p.name;
-      e.w.push([a.week, Number(team), m.id, p.points, p.projected, p.starter ? 1 : 0]);
+      e.w.push([a.week, Number(team), m.id, p.points, p.projected, p.starter ? 1 : 0, p.played == null ? -1 : p.played ? 1 : 0]);
     }
   }
   return out;

@@ -746,3 +746,4 @@ td .down { color: var(--bad); font-weight: 700; }
 .wk-top .wk-pts { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-weight: 800; font-size: 18px; }
 .pl-log td, .pl-log th { white-space: nowrap; }
 .pl-log tr.active td { background: rgba(90, 169, 255, 0.08); }
+.inj.dnp { background: rgba(235, 98, 99, 0.15); color: #ff7a7b; }

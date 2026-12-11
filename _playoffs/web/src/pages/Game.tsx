@@ -174,7 +174,7 @@ function PlayerCell({ p, nfl, right, week }: { p: PlayerLine; nfl: NflGame | nul
     <div class={`pc ${right ? 'r' : ''} ${p.game.state === 'live' ? 'is-live' : ''}`}>
       <Headshot p={p} size={46} />
       <div class="pc-info">
-        <div class="pc-name"><a class="pl-link" href={playerHref(p.id, week)}>{p.name}</a>{p.injuryStatus && <span class="inj" title={p.injuryStatus.replace('_', ' ')}>{p.injuryStatus.slice(0, 1)}</span>}</div>
+        <div class="pc-name"><a class="pl-link" href={playerHref(p.id, week)}>{p.name}</a>{p.injuryStatus && <span class="inj" title={p.injuryStatus.replace('_', ' ')}>{p.injuryStatus.slice(0, 1)}</span>}{p.played === false && <span class="inj dnp" title="Didn't play in his NFL game">DNP</span>}{p.game.state === 'bye' && week != null && <span class="inj dnp" title="His NFL team was on a bye">BYE</span>}</div>
         <div class="pc-meta">{p.pos} · {nfl ? <a href={`#/nfl/${nfl.id}`} title="Who this NFL game matters to">{p.proTeam} {p.opponent ?? ''}</a> : <>{p.proTeam} {p.opponent ?? ''}</>}</div>
         <GameStatus p={p} />
       </div>
@@ -196,8 +196,12 @@ function BoxStats({ box, name }: { box: TeamBox; name: string }) {
     <div class="card stats-card">
       <div class="card-head"><b>{name}</b></div>
       <div class="stat-grid">
-        <div><span class="stat">{box.playersLeft}</span><span class="muted small">yet to play</span></div>
-        <div><span class="stat">{box.playersLive}</span><span class="muted small">playing now</span></div>
+        {box.starters.some((p) => p.played != null) ? (
+          <div><span class="stat">{box.starters.filter((p) => p.played === false || p.game.state === 'bye').length}</span><span class="muted small">starters who didn't play</span></div>
+        ) : (<>
+          <div><span class="stat">{box.playersLeft}</span><span class="muted small">yet to play</span></div>
+          <div><span class="stat">{box.playersLive}</span><span class="muted small">playing now</span></div>
+        </>)}
         <div><span class="stat">{pts(box.benchPoints)}</span><span class="muted small">bench points</span></div>
         <div><span class="stat">{done ? pts(left) : '–'}</span><span class="muted small">left on bench</span></div>
       </div>
@@ -216,7 +220,7 @@ function Bench({ box, name, week }: { box: TeamBox; name: string; week?: number 
           <div class="bench-row" key={p.id}>
             <Headshot p={p} size={32} />
             <div class="pc-info">
-              <div class="pc-name">{p.slot === 'IR' ? p.name : <a class="pl-link" href={playerHref(p.id, week)}>{p.name}</a>}{p.slot === 'IR' && <span class="inj">IR</span>}</div>
+              <div class="pc-name">{p.slot === 'IR' ? p.name : <a class="pl-link" href={playerHref(p.id, week)}>{p.name}</a>}{p.slot === 'IR' && <span class="inj">IR</span>}{p.played === false && p.slot !== 'IR' && <span class="inj dnp" title="Didn't play in his NFL game">DNP</span>}</div>
               <div class="pc-meta">{p.pos} · {p.proTeam}</div>
             </div>
             <div class="pc-score sm">{p.game.state === 'bye' || p.game.state === 'none' ? <span class="muted">{p.game.state === 'bye' ? 'BYE' : '–'}</span> : p.game.state === 'pre' ? <span class="bench-proj">{p.ours != null && <span class="ours">ours {pts(p.ours)} · </span>}<span class="muted">ESPN</span> {pts(p.projected)}</span> : pts(p.points)}</div>

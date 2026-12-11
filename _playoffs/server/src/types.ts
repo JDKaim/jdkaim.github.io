@@ -27,6 +27,8 @@ export interface PlayerLine {
   headshot: string;
   teamLogo: string;
   injuryStatus: string | null;
+  /** Past weeks only: whether he got into his NFL game (ESPN's games-played stat). */
+  played?: boolean;
   projected: number; // ESPN pregame projection for this scoring period
   points: number; // actual so far
   liveProjected: number; // points + remaining share of projection

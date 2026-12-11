@@ -62,13 +62,13 @@ function SeasonLog({ s, id, entry, active }: { s: LeagueState; id: number; entry
         <table class="table pl-log">
           <thead><tr><th>Week</th><th>Fantasy team</th><th class="num">Points</th><th class="num">ESPN proj.</th><th>Lineup</th></tr></thead>
           <tbody>
-            {entry.w.map(([w, t, mid, p, pr, st]) => (
+            {entry.w.map(([w, t, mid, p, pr, st, pl]) => (
               <tr key={w} class={w === active ? 'active' : ''}>
                 <td><a href={`#/player/${id}/${w}`}>Week {w}</a></td>
                 <td><a href={`#/game/${mid}/${w}`}>{teams.get(t)?.name ?? '?'}</a></td>
                 <td class="num"><b>{pts(p)}</b></td>
                 <td class="num muted">{pts(pr)}</td>
-                <td class={st ? '' : 'muted'}>{st ? 'started' : 'bench'}</td>
+                <td class={st ? '' : 'muted'}>{st ? 'started' : 'bench'}{pl === 0 && <span class="inj dnp">DNP</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -99,7 +99,7 @@ function PastPlayer({ s, id, week, entry }: { s: LeagueState; id: number; week: 
           <h1 class="pl-name">{entry.n}</h1>
           <div class="muted">{entry.p}{p ? ` · ${p.proTeam}${p.opponent ? ` ${p.opponent.replace(/^@/, '@ ')}` : ''}` : ''}</div>
           {nfl && nfl.homeScore != null && <span class="pl-game"><b>{nfl.away} {nfl.awayScore ?? 0} – {nfl.home} {nfl.homeScore ?? 0}</b><span class="muted small">Final</span></span>}
-          <a class="pl-team" href={`#/game/${row[2]}/${week}`}><TeamLogo team={team} size={24} /><span>{team?.name ?? '?'}</span><span class="muted small">· {row[5] ? 'started' : 'on the bench'}{opp ? ` vs ${opp.name}` : ''}</span></a>
+          <a class="pl-team" href={`#/game/${row[2]}/${week}`}><TeamLogo team={team} size={24} /><span>{team?.name ?? '?'}</span><span class="muted small">· {row[5] ? 'started' : 'on the bench'}{opp ? ` vs ${opp.name}` : ''}</span>{row[6] === 0 && <span class="inj dnp">didn't play</span>}</a>
         </div>
       </div>
       <WeekTabs id={id} entry={entry} now={rosteredNow ? now : null} active={week} />
