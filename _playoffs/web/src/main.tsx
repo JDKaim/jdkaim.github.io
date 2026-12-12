@@ -44,7 +44,8 @@ function App() {
       clearInterval(id);
       const el = btn?.closest('tr, li, .card, .bp-item, [class*="-row"], [class*="-item"], [class*="-call"]') ?? btn;
       if (!el) return;
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      (btn as HTMLElement | null)?.focus({ preventScroll: true });
       el.classList.add('share-focus');
       setTimeout(() => el.classList.remove('share-focus'), 3000);
     }, 150);

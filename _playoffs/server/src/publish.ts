@@ -44,6 +44,7 @@ async function fromSite(path: string): Promise<string | null> {
   const r = await fetch(`${SITE_URL}/${path}?v=${Date.now()}`, { signal: AbortSignal.timeout(20_000) });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`${SITE_URL}/${path}: HTTP ${r.status}`);
+  if (Number(r.headers.get('content-length') ?? 0) > 8_000_000) throw new Error(`${SITE_URL}/${path}: too large`);
   const body = await r.text();
   if (body.length > 8_000_000) throw new Error(`${SITE_URL}/${path}: too large`);
   return body;
@@ -228,6 +229,7 @@ async function main() {
     const t0 = Date.now();
     let built = 0;
     const rec = new Map<number, [number, number, number]>(); // regular-season W-L-T so far
+    let recOk = true; // false once a week is missing, so later records aren't undercounted
     for (let week = 1; week <= s.lastRecapWeek; week++) {
       const wf = join(DATA_DIR, `week-${cfg.season}-${week}.json`), pf = join(DATA_DIR, `weekplays-${cfg.season}-${week}.json`);
       const ok = (body: string | null) => { const v = body ? parseOr<WeekArchive | null>(body, null) : null; return v && v.v === WEEK_V && v.week === week && v.season === cfg.season && validArchive(v) ? v : null; };
@@ -236,8 +238,9 @@ async function main() {
       let keep = true; // cache it (a week built from a failed fetch is published but built again next run)
       if ((!arch || !plays) && Date.now() - t0 < 4 * 60_000) {
         const site = await fromSite(`data/week-${week}.json`).catch(() => null);
+        // A week published from an incomplete build is rebuilt rather than taken from the site.
         const sa = ok(site);
-        if (sa) {
+        if (sa && (sa as WeekArchive & { complete?: boolean }).complete !== false) {
           const [bp, bd] = await Promise.all([fromSite(`data/plays-${week}.json`).catch(() => null), fromSite(`data/defense-${week}.json`).catch(() => null)]);
           const vp = bp && bd ? validPlays({ byPlayer: parseOr<unknown>(bp, null), defense: parseOr<unknown>(bd, null) }) : null;
           if (vp) { arch = sa; plays = vp; }
@@ -247,7 +250,7 @@ async function main() {
         const r = await buildWeek(cfg, store, week, s).catch((e) => { console.warn(`week ${week} not built:`, (e as Error).message); return null; });
         if (r) { arch = r.archive; plays = r.plays; keep = r.complete; built++; console.log(`week ${week} archived${r.complete ? '' : ' (incomplete; retried next run)'}`); }
       }
-      if (!arch || !plays) continue;
+      if (!arch || !plays) { recOk = false; continue; }
       if (keep) {
         writeFileSync(wf, JSON.stringify(arch));
         writeFileSync(pf, JSON.stringify(plays));
@@ -259,7 +262,7 @@ async function main() {
         r[mine > theirs ? 0 : mine < theirs ? 1 : 2]++;
         rec.set(t, r);
       }
-      writeFileSync(join(DATA_OUT, `week-${week}.json`), JSON.stringify({ ...arch, records: Object.fromEntries([...rec].map(([t, r]) => [t, [...r]])) }));
+      writeFileSync(join(DATA_OUT, `week-${week}.json`), JSON.stringify({ ...arch, complete: keep, records: recOk && week < 14 ? Object.fromEntries([...rec].map(([t, r]) => [t, [...r]])) : undefined }));
       // When the live week is also finished, its live plays files (written below) stand in for these.
       if (week !== store.plays?.sp) {
         writeFileSync(join(DATA_OUT, `plays-${week}.json`), JSON.stringify(plays.byPlayer));

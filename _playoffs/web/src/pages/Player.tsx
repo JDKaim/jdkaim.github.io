@@ -110,7 +110,7 @@ function PastPlayer({ s, id, week, entry, note }: { s: LeagueState; id: number; 
           <div><span class="stat muted-stat">{pts(row[4])}</span><span class="muted small">ESPN's projection</span></div>
           {p?.ours != null && <div><span class="stat">{pts(p.ours)}</span><span class="muted small">our projection</span></div>}
           {row[6] === 1 ? <div><span class={`stat ${diff >= 0 ? 'up' : 'down'}`}>{diff >= 0 ? '+' : '−'}{pts(Math.abs(diff))}</span><span class="muted small">vs ESPN</span></div>
-            : <div><span class="stat down">{row[6] === -1 ? 'Bye' : "Didn't play"}</span><span class="muted small">{row[6] === -1 ? 'his NFL team was off' : 'never got into his NFL game'}</span></div>}
+            : <div><span class="stat down">{row[6] === -1 ? 'Bye' : "Didn't play"}</span><span class="muted small">{row[6] === -1 ? 'his NFL team was off' : 'wasn\'t active in an NFL game that week'}</span></div>}
         </div>
         {rosteredNow && <div class="muted small wk-links"><a href={`#/player/${id}`}>This week →</a></div>}
       </Section>

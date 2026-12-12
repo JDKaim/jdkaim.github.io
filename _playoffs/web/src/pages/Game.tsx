@@ -14,9 +14,9 @@ function useReplay(week: number | undefined) {
   useEffect(() => {
     setR(null);
     if (week == null || !Number.isInteger(week) || week < 1 || week > 13) return;
-    if (!replays.has(week)) replays.set(week, fetch(`wp/week-${week}.json?v=1`).then((x) => (x.ok ? x.json() : null)).catch(() => null));
+    if (!replays.has(week)) replays.set(week, fetch(`wp/week-${week}.json?v=2`).then((x) => (x.ok ? x.json() : null)).catch(() => null).then((x) => { if (!x) replays.delete(week); return x; }));
     let alive = true;
-    replays.get(week)!.then((x) => alive && setR(x && x.week === week && Array.isArray(x.points) ? x : null));
+    replays.get(week)!.then((x) => alive && setR(x && x.week === week && Array.isArray(x.points) && Array.isArray(x.events) ? x : null));
     return () => { alive = false; };
   }, [week]);
   return r;
@@ -64,7 +64,7 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
     <>
       <div class="back-row"><a class="back" href={past ? `#/week/${past.week}` : '#/'}>← {past ? `All of week ${past.week}` : 'All games'}</a>{past && <a class="back" href={`#/recap/${past.week}`}>Week {past.week} recap</a>}</div>
       <div class="game-hero">
-        <div class="gh-top"><span class="eyebrow">{m.label} · <span class="nowrap">{past ? (m.label === `Week ${past.week}` ? "Regular season" : `Week ${past.week}`) : weekLabel(m.matchupPeriod)}</span></span><span class="gh-actions">{past ? <ShareButton slug={`result-${m.id}`} /> : <ShareButton slug={`game-${m.id}`} />}<StatusPill m={m} /></span></div>
+        <div class="gh-top"><span class="eyebrow">{m.label} · <span class="nowrap">{past ? (m.label === `Week ${past.week}` ? "Regular season" : `Week ${past.week}`) : weekLabel(m.matchupPeriod)}</span></span><span class="gh-actions">{past ? <ShareButton slug={`result-${m.id.toLowerCase()}`} /> : <ShareButton slug={`game-${m.id}`} />}<StatusPill m={m} /></span></div>
         <div class="gh-teams">
           <TeamSide team={a} pts={m.homePoints} proj={m.homeProjected} espn={espnTotal(m, a.id)} won={m.winnerId === a.id} status={m.status} rec={past ? past.records?.[a.id] ?? null : undefined} />
           <div class="gh-vs">vs</div>
@@ -80,10 +80,10 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
       </div>
 
       {wp.length > 1 && (
-        <Section title="Win probability" sub={[replayed ? 'Replayed after the fact from NFL play-by-play, every 10 minutes; kickers and D/STs count at the final whistle.' : '', swings.length ? 'Numbered points mark the biggest swings and the player behind each one.' : ''].filter(Boolean).join(' ') || undefined}>
+        <Section title="Win probability" sub={[replayed ? 'Replayed after the fact from NFL play-by-play, every 10 minutes; points are spread through each game where the play-by-play was incomplete.' : '', swings.length ? 'Numbered points mark the biggest swings and the player behind each one.' : ''].filter(Boolean).join(' ') || undefined}>
           <LineChart
             series={[{ name: a.name, color: 'var(--home)', points: wp }, { name: b.name, color: 'var(--away)', points: wp.map((x) => ({ t: x.t, v: 1 - x.v })) }]}
-            markers={swings.map((e) => (e.teamId === a.id ? { t: e.t, v: e.wp, label: swingText(e), color: 'var(--home)' } : { t: e.t, v: 1 - e.wp, label: swingText(e), color: 'var(--away)' }))}
+            markers={swings.map((e) => (e.delta >= 0 ? { t: e.t, v: e.wp, label: swingText(e), color: 'var(--home)' } : { t: e.t, v: 1 - e.wp, label: swingText(e), color: 'var(--away)' }))}
             windows={replayed ? replay!.windows : s.gameWindows}
           />
           {swings.length > 0 && (
@@ -92,7 +92,7 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
                 const gain = e.teamId === a.id ? e.delta : -e.delta;
                 return (
                   <div class="swing" key={i}>
-                    <span class="swing-n" style={{ borderColor: e.teamId === a.id ? 'var(--home)' : 'var(--away)' }}>{i + 1}</span>
+                    <span class="swing-n" style={{ borderColor: e.delta >= 0 ? 'var(--home)' : 'var(--away)' }}>{i + 1}</span>
                     <span class="swing-text">
                       <span class="muted">{new Date(e.t).toLocaleTimeString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>{' '}
                       <b>{e.name}</b> {e.points >= 0 ? '+' : '−'}{pts(Math.abs(e.points))} pts → {teams.get(e.teamId)?.name} <span class={gain >= 0 ? 'up' : 'down'}>{gain >= 0 ? '+' : '−'}{Math.round(Math.abs(gain) * 100)}%</span>

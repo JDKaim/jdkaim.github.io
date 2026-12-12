@@ -291,13 +291,24 @@ export function LineChart({
               </text>
             </g>
           ))}
-          {markers.map((m, i) => (
-            <g key={i} class="marker">
-              <circle cx={x(m.t)} cy={y(m.v)} r={9} fill="var(--card)" stroke={m.color ?? series[0]?.color} stroke-width={2} />
-              <text x={x(m.t)} y={y(m.v) + 4} text-anchor="middle">{i + 1}</text>
-              <title>{m.label}</title>
-            </g>
-          ))}
+          {(() => {
+            // Smaller on phones, and markers that would overlap are stacked so each number stays readable.
+            const r = width < 560 ? 7 : 9;
+            const placed: { cx: number; cy: number }[] = [];
+            return markers.map((m, i) => {
+              const cx = x(m.t);
+              let cy = y(m.v);
+              for (let k = 0; k < 6 && placed.some((p) => Math.abs(p.cx - cx) < 2 * r && Math.abs(p.cy - cy) < 2 * r); k++) cy += cy > H / 2 ? -2 * r : 2 * r;
+              placed.push({ cx, cy });
+              return (
+                <g key={i} class="marker">
+                  <circle cx={cx} cy={cy} r={r} fill="var(--card)" stroke={m.color ?? series[0]?.color} stroke-width={2} />
+                  <text x={cx} y={cy + (r > 8 ? 4 : 3.5)} text-anchor="middle" font-size={r > 8 ? undefined : 10}>{i + 1}</text>
+                  <title>{m.label}</title>
+                </g>
+              );
+            });
+          })()}
           {ht != null && (
             <g>
               <line x1={x(ht)} x2={x(ht)} y1={padT} y2={H - padB} class="crosshair" />
@@ -354,7 +365,9 @@ export function ShareButton({ slug, title, label = 'Share', hash }: { slug: stri
   const go = async (e: Event) => {
     e.preventDefault(); e.stopPropagation();
     const base = location.href.split('#')[0].replace(/[^/]*$/, '');
-    const url = has && /^[a-z0-9-]+$/.test(slug) ? `${base}s/${slug}.html${hash && /^#\/[\w/,-]*$/.test(hash) ? hash : ''}` : location.href;
+    // Without a share page, the current page (minus any shared-item segment, which may name a different item).
+    const here = location.href.replace(/(#\/(?:plays|season\/(?!calc)[a-z]+))\/[a-z0-9-]+$/, '$1');
+    const url = has && /^[a-z0-9-]+$/.test(slug) ? `${base}s/${slug}.html${hash && /^#\/[\w/,-]*$/.test(hash) ? hash : ''}` : here;
     try {
       if (navigator.share) { await navigator.share({ url, title }); return; }
       await navigator.clipboard.writeText(url);

@@ -327,7 +327,7 @@ export function buildShares({ s, review, startSit, recaps, history, plays }: Sha
     if (mvp) rows.push({ label: `MVP: ${mvp.player.name}`, value: Number(mvp.player.points).toFixed(1), sub: 'fantasy points', color: PURPLE, icon: head({ id: mvp.player.id, pos: mvp.player.pos, pro: mvp.player.proTeam }) ?? teamIcon(s, mvp.teamId) });
     out.push({ slug: `recap-${r.week}`, route: `#/recap/${r.week}`, title: `Week ${r.week} recap`, desc: rows.map((x) => `${x.label} (${x.value})`).join('. '), card: { layout: 'rows', kicker: `Week ${r.week} recap`, rows, foot: `${site}  ·  weekly recaps` } });
     for (const x of r.games) safe(() => {
-      if (x.awayId == null) return;
+      if (x.awayId == null || x.partial) return;
       const [w, l, a, b] = res(x);
       const pre = x.homeId === w ? x.homePre : 1 - x.homePre;
       out.push({
@@ -479,7 +479,7 @@ export async function writeShares(shares: Share[], outDir: string, cacheDir: str
   mkdirSync(join(outDir, 's'), { recursive: true });
   mkdirSync(join(outDir, 'data', 'share'), { recursive: true });
   mkdirSync(join(cacheDir, 'cards'), { recursive: true });
-  const ok = shares.filter((sh) => SLUG.test(sh.slug) && sh.route.startsWith('#/'));
+  const ok = shares.filter((sh) => SLUG.test(sh.slug) && /^#\/[A-Za-z0-9/,-]{0,200}$/.test(sh.route));
   const fetched = await prefetch(ok.flatMap((sh) => refsOf(sh.card)), imgDir);
   let drawn = 0;
   const index: Record<string, string> = {};

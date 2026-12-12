@@ -753,4 +753,5 @@ td .down { color: var(--bad); font-weight: 700; }
 @media (max-width: 480px) { .pl-log td:nth-child(2) { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; } }
 
 /* A shared item's row, flashed when its link opens. */
-.share-focus { outline: 2px solid var(--accent, #7c8cff); outline-offset: 2px; border-radius: 8px; transition: outline-color 0.6s; }
+@keyframes share-flash { 0%, 70% { outline-color: var(--accent); } 100% { outline-color: transparent; } }
+.share-focus { outline: 2px solid transparent; outline-offset: 2px; animation: share-flash 3s ease-out; }

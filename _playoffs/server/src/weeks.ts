@@ -20,6 +20,8 @@ export interface WeekArchive {
   nflGames: NflGame[];
   /** Each team's regular-season record after this week (added when published, from the earlier weeks). */
   records?: Record<number, [number, number, number]>;
+  /** False when a fetch failed while building it: published, but rebuilt next run. */
+  complete?: boolean;
 }
 export interface WeekPlays { byPlayer: Record<number, GamePlay[]>; defense: Record<number, DefenseGame> }
 
