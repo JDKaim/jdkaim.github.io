@@ -83,7 +83,7 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
         <Section title="Win probability" sub={[replayed ? 'Replayed after the fact from NFL play-by-play, every 10 minutes; kickers and D/STs count at the final whistle.' : '', swings.length ? 'Numbered points mark the biggest swings and the player behind each one.' : ''].filter(Boolean).join(' ') || undefined}>
           <LineChart
             series={[{ name: a.name, color: 'var(--home)', points: wp }, { name: b.name, color: 'var(--away)', points: wp.map((x) => ({ t: x.t, v: 1 - x.v })) }]}
-            markers={swings.map((e) => ({ t: e.t, v: e.wp, label: swingText(e) }))}
+            markers={swings.map((e) => (e.teamId === a.id ? { t: e.t, v: e.wp, label: swingText(e), color: 'var(--home)' } : { t: e.t, v: 1 - e.wp, label: swingText(e), color: 'var(--away)' }))}
             windows={replayed ? replay!.windows : s.gameWindows}
           />
           {swings.length > 0 && (
@@ -92,7 +92,7 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
                 const gain = e.teamId === a.id ? e.delta : -e.delta;
                 return (
                   <div class="swing" key={i}>
-                    <span class="swing-n">{i + 1}</span>
+                    <span class="swing-n" style={{ borderColor: e.teamId === a.id ? 'var(--home)' : 'var(--away)' }}>{i + 1}</span>
                     <span class="swing-text">
                       <span class="muted">{new Date(e.t).toLocaleTimeString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>{' '}
                       <b>{e.name}</b> {e.points >= 0 ? '+' : '−'}{pts(Math.abs(e.points))} pts → {teams.get(e.teamId)?.name} <span class={gain >= 0 ? 'up' : 'down'}>{gain >= 0 ? '+' : '−'}{Math.round(Math.abs(gain) * 100)}%</span>

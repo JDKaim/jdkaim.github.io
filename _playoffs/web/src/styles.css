@@ -751,3 +751,6 @@ td .down { color: var(--bad); font-weight: 700; }
 .pl-note { margin-bottom: 12px; padding: 10px 14px; }
 .back-row { display: flex; gap: 18px; flex-wrap: wrap; }
 @media (max-width: 480px) { .pl-log td:nth-child(2) { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; } }
+
+/* A shared item's row, flashed when its link opens. */
+.share-focus { outline: 2px solid var(--accent, #7c8cff); outline-offset: 2px; border-radius: 8px; transition: outline-color 0.6s; }

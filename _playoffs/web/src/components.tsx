@@ -207,8 +207,8 @@ export function LineChart({
   windows?: [number, number][];
   series: { name: string; color: string; points: { t: number; v: number }[] }[];
   height?: number; yMax?: number; format?: (v: number) => string;
-  /** Numbered markers on the first series (e.g. big swings), labelled in a list below the chart. */
-  markers?: { t: number; v: number; label: string }[];
+  /** Numbered markers (e.g. big swings), labelled in a list below the chart; color defaults to the first series'. */
+  markers?: { t: number; v: number; label: string; color?: string }[];
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const [ref, width] = useWidth(720);
@@ -293,7 +293,7 @@ export function LineChart({
           ))}
           {markers.map((m, i) => (
             <g key={i} class="marker">
-              <circle cx={x(m.t)} cy={y(m.v)} r={9} fill="var(--card)" stroke={series[0]?.color} stroke-width={2} />
+              <circle cx={x(m.t)} cy={y(m.v)} r={9} fill="var(--card)" stroke={m.color ?? series[0]?.color} stroke-width={2} />
               <text x={x(m.t)} y={y(m.v) + 4} text-anchor="middle">{i + 1}</text>
               <title>{m.label}</title>
             </g>
@@ -365,5 +365,5 @@ export function ShareButton({ slug, title, label = 'Share', hash }: { slug: stri
     }
     setTimeout(() => setDone(''), 2000);
   };
-  return <button type="button" class="share-btn" onClick={go} title="Share a link with its own preview">{done || label}</button>;
+  return <button type="button" class="share-btn" data-share={slug} onClick={go} title="Share a link with its own preview">{done || label}</button>;
 }

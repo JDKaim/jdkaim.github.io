@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { useEffect } from 'preact/hooks';
 import { ago, roundName, useLeague, useRoute, type LeagueState } from './lib';
 import { Home } from './pages/Home';
 import { Odds } from './pages/Odds';
@@ -32,6 +33,23 @@ function App() {
   const { state: s, history, error } = useLeague();
   const route = useRoute();
   const tab = route[0] ?? '';
+  // Shared links to one item in a list (#/plays/<slug>, #/season/trades/<slug>): scroll to it and flash it.
+  const focus = (tab === 'plays' && route[1]) || (tab === 'season' && route[1] !== 'calc' && route[2]) || '';
+  useEffect(() => {
+    if (!/^[a-z0-9-]{1,80}$/.test(focus)) return;
+    let tries = 0;
+    const id = setInterval(() => {
+      const btn = document.querySelector(`[data-share="${focus}"]`);
+      if (!btn && ++tries < 40) return;
+      clearInterval(id);
+      const el = btn?.closest('tr, li, .card, .bp-item, [class*="-row"], [class*="-item"], [class*="-call"]') ?? btn;
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.add('share-focus');
+      setTimeout(() => el.classList.remove('share-focus'), 3000);
+    }, 150);
+    return () => clearInterval(id);
+  }, [focus, !!s]);
 
   let body;
   if (!s) {

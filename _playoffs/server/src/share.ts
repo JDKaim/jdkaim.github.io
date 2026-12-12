@@ -302,7 +302,7 @@ export function buildShares({ s, review, startSit, recaps, history, plays }: Sha
     const list = plays?.[e.playerId] ?? [];
     const play = list.filter((p) => p.wc != null && p.wc > prev - 480_000 && p.wc <= e.t && Math.sign(p.pts) === Math.sign(e.points)).sort((a, b) => Math.abs(b.pts) - Math.abs(a.pts))[0];
     out.push({
-      slug: `play-${Math.floor(e.t / 1000)}-${Math.abs(e.playerId)}`, route: '#/plays', title: `${e.name}: ${signed(e.points)} pts, ${name(s, e.teamId)} ${pc(before)} to ${pc(after)}`,
+      slug: `play-${Math.floor(e.t / 1000)}-${Math.abs(e.playerId)}`, route: `#/plays/play-${Math.floor(e.t / 1000)}-${Math.abs(e.playerId)}`, title: `${e.name}: ${signed(e.points)} pts, ${name(s, e.teamId)} ${pc(before)} to ${pc(after)}`,
       desc: play ? `Q${play.q} ${play.clk}: ${play.text}` : `${m.label}.`,
       card: {
         layout: 'player', kicker: `Big play  ·  ${m.label}`, foot: `${site}  ·  plays that swung a matchup`,
@@ -331,7 +331,7 @@ export function buildShares({ s, review, startSit, recaps, history, plays }: Sha
       const [w, l, a, b] = res(x);
       const pre = x.homeId === w ? x.homePre : 1 - x.homePre;
       out.push({
-        slug: `result-${String(x.id).toLowerCase()}`, route: `#/recap/${r.week}`, title: `${name(s, w)} beat ${name(s, l)}, ${a.toFixed(1)} to ${b.toFixed(1)}`, desc: `${x.label}.`,
+        slug: `result-${String(x.id).toLowerCase()}`, route: `#/game/${x.id}/${r.week}`, title: `${name(s, w)} beat ${name(s, l)}, ${a.toFixed(1)} to ${b.toFixed(1)}`, desc: `${x.label}.`,
         card: {
           layout: 'versus', kicker: `${x.label}  ·  final${pre != null && pre < 0.4 ? `  ·  upset (${pc(pre)} before kickoff)` : ''}`, headline: `${name(s, w)} won by ${(a - b).toFixed(1)}`,
           sides: [{ icon: teamIcon(s, w), name: name(s, w), value: a.toFixed(1), color: GOOD, won: true, sub: pre != null ? `${pc(pre)} before kickoff` : undefined }, { icon: teamIcon(s, l), name: name(s, l), value: b.toFixed(1), color: BAD, sub: pre != null ? `${pc(1 - pre)} before kickoff` : undefined }],
@@ -359,7 +359,7 @@ export function buildShares({ s, review, startSit, recaps, history, plays }: Sha
   if (call?.benched && call.started) safe(() => {
     const b = call.benched!, st = call.started!;
     out.push({
-      slug: 'startsit-worst', route: '#/season/startsit', title: `Costliest call: ${name(s, call.teamId)} benched ${b.name}`,
+      slug: 'startsit-worst', route: '#/season/startsit/startsit-worst', title: `Costliest call: ${name(s, call.teamId)} benched ${b.name}`,
       desc: `Week ${call.week}: ${b.name} scored ${b.points.toFixed(1)} on the bench; ${st.name} scored ${st.points.toFixed(1)} in the lineup.${call.costly ? ' The right lineup would have won.' : ''}`,
       card: {
         layout: 'player', kicker: `Costliest start/sit call  ·  week ${call.week}`, foot: `${site}  ·  points vs the best lineup, every week`,
@@ -385,7 +385,7 @@ export function buildShares({ s, review, startSit, recaps, history, plays }: Sha
       const gap = ranked.length > 1 ? ranked[0].por - ranked[1].por : 0;
       const best = gap >= 1 ? ranked[0] : null; // same rule as the season page: under a point is even
       out.push({
-        slug, route: '#/season/trades',
+        slug, route: `#/season/trades/${slug}`,
         title: early ? `Trade: ${t.sides.map((x) => name(s, x.team)).join(' and ')}` : `Trade grades: ${t.sides.map((x) => `${name(s, x.team)} ${gradeOf(net(x))}`).join(', ')}`,
         desc: t.sides.map((x) => `${name(s, x.team)} got ${x.got.map((g) => g.player.name).join(', ')}`).join('; '),
         card: {
@@ -401,7 +401,7 @@ export function buildShares({ s, review, startSit, recaps, history, plays }: Sha
     const pk = [...review.pickups].sort((a, b) => b.por - a.por);
     for (const p of [...pk.slice(0, 8), ...pk.slice(-5).filter((x) => x.por < 0)]) safe(() => {
       out.push({
-        slug: `pickup-${Math.abs(p.player.id)}-${p.team}`, route: '#/season/pickups', title: `${p.player.name}: ${name(s, p.team)}'s pickup, graded ${gradeOf(p.por)}`,
+        slug: `pickup-${Math.abs(p.player.id)}-${p.team}`, route: `#/season/pickups/pickup-${Math.abs(p.player.id)}-${p.team}`, title: `${p.player.name}: ${name(s, p.team)}'s pickup, graded ${gradeOf(p.por)}`,
         desc: `${p.kind} add in week ${p.week}, ${signed(p.por)} points added.`,
         card: {
           layout: 'player', kicker: `${p.por >= 0 ? 'Best pickups' : 'Pickups that hurt'}  ·  ${p.kind} add, week ${p.week}${p.droppedBy ? `  ·  dropped by ${name(s, p.droppedBy)}` : ''}`,
@@ -415,7 +415,7 @@ export function buildShares({ s, review, startSit, recaps, history, plays }: Sha
     const dr = [...review.draft].sort((a, b) => b.vsSlot - a.vsSlot);
     for (const [d, kind] of [...dr.slice(0, 5).map((d) => [d, 'steal'] as const), ...dr.slice(-5).map((d) => [d, 'bust'] as const)]) safe(() => {
       out.push({
-        slug: `${kind}-${Math.abs(d.player.id)}`, route: '#/season/draft', title: `Draft ${kind}: ${d.player.name} (${name(s, d.team)})`,
+        slug: `${kind}-${Math.abs(d.player.id)}`, route: `#/season/draft/${kind}-${Math.abs(d.player.id)}`, title: `Draft ${kind}: ${d.player.name} (${name(s, d.team)})`,
         desc: `Drafted ${d.player.pos}${d.posPick} at pick ${d.pick}, finished ${d.player.pos}${d.finish ?? '?'}.`,
         card: {
           layout: 'player', kicker: `Draft ${kind}  ·  pick ${d.pick}, round ${d.round}`, foot: `${site}  ·  draft vs finish`,
