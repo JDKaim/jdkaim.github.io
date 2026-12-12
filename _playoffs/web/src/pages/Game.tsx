@@ -1,10 +1,26 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { GameStatus, Headshot, LineChart, Section, ShareButton, SplitBar, StatusPill, TeamLogo } from '../components';
 import { espnTotal, pct, pctRest, playerHref, pts, teamMap, useWeekArchive, weekLabel, type HistoryPoint, type LeagueState, type Matchup, type WeekArchive } from '../lib';
 import { LineupHelper } from './Lineup';
 import type { NflGame, PlayerLine, SwingEvent, TeamBox } from '../../../server/src/types';
 import { RootingPanel } from './Rooting';
 import { nflGameFor } from './Nfl';
+
+interface Replay { week: number; windows: [number, number][]; points: { t: number; games: Record<string, number> }[]; events: SwingEvent[] }
+const replays = new Map<number, Promise<Replay | null>>();
+/** Weeks 1-13 predate the live tracker: their win odds were replayed once from NFL play-by-play (web/public/wp). */
+function useReplay(week: number | undefined) {
+  const [r, setR] = useState<Replay | null>(null);
+  useEffect(() => {
+    setR(null);
+    if (week == null || !Number.isInteger(week) || week < 1 || week > 13) return;
+    if (!replays.has(week)) replays.set(week, fetch(`wp/week-${week}.json?v=1`).then((x) => (x.ok ? x.json() : null)).catch(() => null));
+    let alive = true;
+    replays.get(week)!.then((x) => alive && setR(x && x.week === week && Array.isArray(x.points) ? x : null));
+    return () => { alive = false; };
+  }, [week]);
+  return r;
+}
 
 /** A matchup page: this week's from the live state, a past week's (#/game/<id>/<week>) from that week's archive. */
 export function Game({ s, history, id, week }: { s: LeagueState; history: HistoryPoint[]; id: string; week?: number }) {
@@ -22,6 +38,7 @@ export function Game({ s, history, id, week }: { s: LeagueState; history: Histor
 function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoint[]; m: Matchup; past?: WeekArchive }) {
   const teams = teamMap(s);
   const [tab, setTab] = useState<number | null>(null);
+  const replay = useReplay(past?.week);
   if (m.awayId == null) return <p class="muted">Game not found. <a href="#/">Back home</a></p>;
   const nflFor = (p: PlayerLine, sp: number) => (past ? null : nflGameFor(s, p, sp));
   const wk = past?.week;
@@ -35,9 +52,11 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
   const boxA = boxesA.find((x) => x.scoringPeriod === sp);
   const boxB = boxesB.find((x) => x.scoringPeriod === sp);
 
-  const wp = history.filter((h) => h.games[m.id] != null).map((h) => ({ t: h.t, v: h.games[m.id] }));
+  const live = history.filter((h) => h.games[m.id] != null).map((h) => ({ t: h.t, v: h.games[m.id] }));
+  const replayed = live.length < 2 && !!replay;
+  const wp = replayed ? replay!.points.filter((h) => h.games[m.id] != null).map((h) => ({ t: h.t, v: h.games[m.id] })) : live;
   // The biggest swings (at most 8), numbered in time order.
-  const swings = history.flatMap((h) => h.events ?? []).filter((e) => e.matchupId === m.id)
+  const swings = (replayed ? replay!.events : history.flatMap((h) => h.events ?? [])).filter((e) => e.matchupId === m.id)
     .sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta)).slice(0, 8).sort((x, y) => x.t - y.t);
   const swingText = (e: SwingEvent) => `${e.name} ${e.points >= 0 ? '+' : '\u2212'}${pts(Math.abs(e.points))} pts → ${teams.get(e.teamId)?.name} ${Math.round(Math.abs(e.delta) * 100)}% swing`;
 
@@ -61,11 +80,11 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
       </div>
 
       {wp.length > 1 && (
-        <Section title="Win probability" sub={swings.length ? 'Numbered points mark the biggest swings and the player behind each one.' : undefined}>
+        <Section title="Win probability" sub={[replayed ? 'Replayed after the fact from NFL play-by-play, every 10 minutes; kickers and D/STs count at the final whistle.' : '', swings.length ? 'Numbered points mark the biggest swings and the player behind each one.' : ''].filter(Boolean).join(' ') || undefined}>
           <LineChart
             series={[{ name: a.name, color: 'var(--home)', points: wp }, { name: b.name, color: 'var(--away)', points: wp.map((x) => ({ t: x.t, v: 1 - x.v })) }]}
             markers={swings.map((e) => ({ t: e.t, v: e.wp, label: swingText(e) }))}
-            windows={s.gameWindows}
+            windows={replayed ? replay!.windows : s.gameWindows}
           />
           {swings.length > 0 && (
             <div class="swings">
