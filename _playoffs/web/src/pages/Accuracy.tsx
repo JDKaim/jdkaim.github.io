@@ -70,8 +70,9 @@ export function Accuracy({ s }: { s: LeagueState }) {
     <>
       <a class="back" href="#/">← Home</a>
       <div class="page-head">
-        <h1>How did we do?</h1>
+        <h1>How accurate are we?</h1>
         <p class="lead muted">Our projections and odds against ESPN's, once the games are played. Each player's projections are frozen at his kickoff.</p>
+        <div class="verdict"><b>Honest, about as sharp as ESPN.</b> Replaying weeks 1–13, favorites we gave 50–65% won 59% of the time (we said 57%), and favorites at 65–80% won 69% (we said 71%). Our odds error is 0.238, ESPN-style odds score 0.236 and a coin flip 0.250 (lower is better). Player projections run neck and neck with ESPN's, slightly better for QBs and defenses.</div>
       </div>
 
       {sc === undefined && <div class="loading"><div class="spinner" />Loading…</div>}

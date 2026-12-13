@@ -273,7 +273,7 @@ function StartSitTab({ s }: { s: LeagueState }) {
           </table>
         </div>
       </Section>
-      <Section title="Week by week" sub="Each square is one week: brighter green is closer to the best lineup. Tap or hover a square for the numbers.">
+      <Section title="Week by week" sub="Each square is one week: brighter is closer to the best lineup. Tap or hover a square for the numbers.">
         <div class="ss-legend small muted" aria-hidden="true">
           <span>under 80%</span>{[0, 1, 2, 3, 4, 5].map((l) => <span key={l} class={`ss-cell l${l}`} />)}<span>perfect</span>
           <span class="ss-cell l3 costly" /><span>lost, but the best lineup would have won</span>
