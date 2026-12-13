@@ -68,7 +68,6 @@ export function Accuracy({ s }: { s: LeagueState }) {
   const teams = teamMap(s);
   return (
     <>
-      <a class="back" href="#/">← Home</a>
       <div class="page-head">
         <h1>How accurate are we?</h1>
         <p class="lead muted">Our projections and odds against ESPN's, once the games are played. Each player's projections are frozen at his kickoff.</p>

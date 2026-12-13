@@ -888,3 +888,4 @@ a.rowl:hover { background: var(--card-2); }
 .more-box > summary::-webkit-details-marker { display: none; }
 .more-box[open] > summary { margin-bottom: 10px; }
 a.u { text-decoration: underline; color: var(--text); }
+.rowl.fo { grid-template-columns: auto auto minmax(0, 1fr) auto; } .rowl.fo .v { display: flex; gap: 8px; align-items: center; font-size: 17px; }

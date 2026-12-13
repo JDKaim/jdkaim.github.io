@@ -61,22 +61,18 @@ function Office({ r, s }: { r: SeasonReview; s: LeagueState }) {
   return (
     <Section title="Front office rankings" sub="Points each team's moves added to its starting lineups, above a replacement-level starter. Draft counts drafted players while they stayed on the team; trades are what came in minus what the other side got.">
       <div class="sr-share-row"><ShareButton slug="office" label="Share rankings" /></div>
-      <div class="card table-wrap">
-        <table class="table">
-          <thead><tr><th>Team</th><th class="num">Draft</th><th class="num">Pickups</th><th class="num">Trades</th><th class="num">Total</th><th class="num">Grade</th></tr></thead>
-          <tbody>
-            {rows.map((t, k) => (
-              <tr key={t.team}>
-                <td><span class="sr-team"><TeamLogo team={teams.get(t.team)} size={22} /><b>{teams.get(t.team)?.name ?? `Team ${t.team}`}</b></span></td>
-                <td class="num"><Por v={t.draft} /></td>
-                <td class="num"><Por v={t.pickups} /><span class="muted small"> ({t.moves})</span></td>
-                <td class="num"><Por v={t.trades} /></td>
-                <td class="num"><Por v={t.total} big /></td>
-                <td class="num"><Grade g={curved(k, rows.length)} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div class="flat">
+        {rows.map((t, k) => (
+          <a key={t.team} class="rowl fo" href={`#/team/${t.team}`}>
+            <span class="rank">{k + 1}</span>
+            <TeamLogo team={teams.get(t.team)} size={28} />
+            <span class="m">
+              <b>{teams.get(t.team)?.name ?? `Team ${t.team}`}</b>
+              <small class="fo-parts">Draft <Por v={t.draft} /> · Pickups <Por v={t.pickups} /> ({t.moves}) · Trades <Por v={t.trades} /></small>
+            </span>
+            <span class="v"><Por v={t.total} big /> <Grade g={curved(k, rows.length)} /></span>
+          </a>
+        ))}
       </div>
     </Section>
   );

@@ -19,7 +19,7 @@ function useRecap(week: number, updatedAt: number) {
   return data;
 }
 
-export function Recap({ s, week: asked }: { s: LeagueState; week?: number }) {
+export function Recap({ s, week: asked, embedded }: { s: LeagueState; week?: number; embedded?: boolean }) {
   const last = s.lastRecapWeek ?? s.currentScoringPeriod - 1;
   const week = asked && asked >= 1 && asked <= last ? asked : last;
   const data = useRecap(week, s.updatedAt);
@@ -41,7 +41,7 @@ export function Recap({ s, week: asked }: { s: LeagueState; week?: number }) {
     </div>
   );
 
-  if (last < 1) return <div class="loading">The first recap appears once a week is in the books.</div>;
+  if (last < 1) return embedded ? null : <div class="loading">The first recap appears once a week is in the books.</div>;
 
   const headline = (() => {
     if (!r) return '';
@@ -84,14 +84,19 @@ export function Recap({ s, week: asked }: { s: LeagueState; week?: number }) {
     </div>
   );
 
+  if (embedded && asked !== week) return null;
   return (
     <>
-      <div class="page-head">
-        <span class="eyebrow">Weekly recap</span>
-        <div class="share-head"><h1>Week {week} in review</h1>{r && <ShareButton slug={`recap-${week}`} />}</div>
-        {r && <p class="lead">{headline}</p>}
-      </div>
-      {picker}
+      {embedded ? (r && <p class="lead">{headline}</p>) : (
+        <>
+          <div class="page-head">
+            <span class="eyebrow">Weekly recap</span>
+            <div class="share-head"><h1>Week {week} in review</h1>{r && <ShareButton slug={`recap-${week}`} />}</div>
+            {r && <p class="lead">{headline}</p>}
+          </div>
+          {picker}
+        </>
+      )}
       {!data && <div class="loading"><div class="spinner" />Pulling the box scores…</div>}
       {data && !r && <p class="muted">{data.error ?? 'No recap for this week.'}</p>}
       {r && (
@@ -194,9 +199,9 @@ export function Recap({ s, week: asked }: { s: LeagueState; week?: number }) {
             </Section>
           )}
 
-          <Section title="Every result" sub={r.games.some((g) => g.preSource === 'sim') ? 'Small percentages are each team\'s pre-game chance from our simulation.' : 'Small percentages are each team\'s pre-game chance, from ESPN projections.'}>
+          {!embedded && <Section title="Every result" sub={r.games.some((g) => g.preSource === 'sim') ? 'Small percentages are each team\'s pre-game chance from our simulation.' : 'Small percentages are each team\'s pre-game chance, from ESPN projections.'}>
             <div class="grid-3">{r.games.map((g) => <GameLine key={g.id} g={g} />)}</div>
-          </Section>
+          </Section>}
         </>
       )}
     </>

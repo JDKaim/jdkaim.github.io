@@ -8,7 +8,6 @@ import { Toilet } from './pages/Toilet';
 import { Game } from './pages/Game';
 import { TeamPage } from './pages/TeamPage';
 import { WhatIf } from './pages/WhatIf';
-import { Recap } from './pages/Recap';
 import { NflGamePage, NflGames } from './pages/Nfl';
 import { PlayerPage } from './pages/Player';
 import { BigPlaysPage } from './pages/BigPlays';
@@ -65,7 +64,7 @@ function App() {
   else if (tab === 'plays') body = <BigPlaysPage s={s} history={history} />;
   else if (tab === 'accuracy') body = <Accuracy s={s} />;
   else if (tab === 'season') body = <Season s={s} tab={route[1]} rest={route.slice(2)} />;
-  else if (tab === 'recap') body = <Recap s={s} week={route[1] ? Number(route[1]) : undefined} />;
+  else if (tab === 'recap') body = <WeekPage s={s} week={route[1] ? Number(route[1]) : undefined} />;
   else if (tab === 'nfl' && route[1]) body = <NflGamePage s={s} id={Number(route[1])} />;
   else if (tab === 'nfl') body = <NflGames s={s} />;
   else if (tab === 'game' && route[1]) body = <Game s={s} history={history} id={route[1]} week={route[2] ? Number(route[2]) : undefined} />;
@@ -203,8 +202,7 @@ const CHIPS: Record<Section, Chip[]> = {
     { label: 'Table', href: '#/teams/table', match: (r) => r[0] === 'teams' && r[1] === 'table' },
   ],
   history: [
-    { label: 'Weeks', href: '#/week', match: (r) => r[0] === 'week' },
-    { label: 'Recaps', href: '#/recap', match: (r) => r[0] === 'recap' },
+    { label: 'Weeks', href: '#/week', match: (r) => r[0] === 'week' || r[0] === 'recap' },
     { label: 'Season review', href: '#/season', match: (r) => r[0] === 'season' },
     { label: 'Accuracy', href: '#/accuracy', match: (r) => r[0] === 'accuracy' },
   ],
