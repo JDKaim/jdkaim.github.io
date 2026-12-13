@@ -1,7 +1,7 @@
 import { LineChart, MatchupCard, Section, ShareButton, TeamLogo, seedColor } from '../components';
-import { RootingPanel } from './Rooting';
+import { Face, RootByGame } from '../parts';
 import { LineupHelper } from './Lineup';
-import { american, pct, pts, teamMap, type HistoryPoint, type LeagueState } from '../lib';
+import { american, currentMatchupOf, kickoff, pct, playerHref, pts, setFollow, teamMap, useFollow, type HistoryPoint, type LeagueState } from '../lib';
 
 export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryPoint[]; id: number }) {
   const teams = teamMap(s);
@@ -11,27 +11,33 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
   const playoff = t.seed <= 6;
   const games = s.matchups.filter((m) => m.homeId === id || m.awayId === id).sort((a, b) => b.matchupPeriod - a.matchupPeriod);
   const reg = s.regularSeason.filter((g) => g.homeId === id || g.awayId === id).sort((a, b) => a.week - b.week);
+  const you = useFollow();
+  const cur = currentMatchupOf(s, id);
+  const box = cur?.boxes?.[id]?.at(-1);
+  const wp = cur && cur.homeWinProb != null && cur.status !== 'final' ? (cur.homeId === id ? cur.homeWinProb : 1 - cur.homeWinProb) : null;
   const series = [{
-    name: playoff ? 'Title odds' : 'Toilet Bowl loss odds',
-    color: playoff ? seedColor(t) : 'var(--toilet)',
+    name: playoff ? 'Title odds' : 'Chance to lose the Toilet Bowl',
+    color: id === you ? 'var(--you)' : playoff ? 'var(--text)' : 'var(--toilet)',
     points: history.map((h) => ({ t: h.t, v: (playoff ? h.title[id] : h.toilet[id]) ?? 0 })),
   }];
 
   return (
     <>
-      <a class="back" href="#/">← Home</a>
+      <a class="back" href="#/teams">← Teams</a>
       <div class="team-hero" style={{ '--team': seedColor(t) } as any}>
         <TeamLogo team={t} size={120} />
         <div>
           <span class="eyebrow">#{t.seed} seed · {playoff ? 'Playoffs' : 'Consolation ladder'}</span>
           <div class="share-head"><h1>{t.name}</h1><ShareButton slug={`team-${t.id}`} /></div>
-          <p class="muted">{t.wins}-{t.losses}{t.ties ? `-${t.ties}` : ''} · {pts(t.pointsFor)} points for · {pts(t.pointsAgainst)} against</p>
+          <p class="muted">{t.wins}-{t.losses}{t.ties ? `-${t.ties}` : ''} · {pts(t.pointsFor)} points scored · {pts(t.pointsAgainst)} against</p>
+          <button class={`star-btn ${id === you ? 'on' : ''}`} onClick={() => setFollow(id === you ? null : id)}>{id === you ? '★ Following' : '☆ Follow this team'}</button>
         </div>
       </div>
 
       <div class="stat-strip">
         {playoff ? (
           <>
+            {wp != null && <div><span class="stat">{pct(wp)}</span><span class="muted small">win this week</span></div>}
             <div><span class="stat">{pct(o.title)}</span><span class="muted small">win title ({american(o.title)})</span></div>
             <div><span class="stat">{pct(o.makeFinal)}</span><span class="muted small">make final</span></div>
             <div><span class="stat">{pct(o.winNext)}</span><span class="muted small">title odds if they win next</span></div>
@@ -48,7 +54,21 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
 
       <LineupHelper s={s} teamId={id} title="Lineup check" />
 
-      <RootingPanel s={s} teamId={id} />
+      {cur && box && (
+        <Section title="This week's roster" sub="Points so far / our projection. Tap a player for his outlook.">
+          <div class="flat">
+            {box.starters.map((p) => <RosterRow key={p.id} p={p} />)}
+            {box.bench.length > 0 && <div class="divider">Bench</div>}
+            {box.bench.map((p) => <RosterRow key={p.id} p={p} bench />)}
+          </div>
+        </Section>
+      )}
+
+      {cur && cur.status !== 'final' && (s.sim.players ?? []).length > 0 && (
+        <Section title="Who to root for" sub={`Grouped by NFL game. How much a big game from each player moves ${t.name}'s chance to win this week.`}>
+          <RootByGame s={s} teamId={id} limit={10} />
+        </Section>
+      )}
 
       {games.length > 0 && (
         <Section title="Postseason games">
@@ -57,7 +77,7 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
       )}
 
       <Section title={series[0].name + ' over time'}>
-        <LineChart series={series} yMax={1} windows={s.gameWindows} />
+        <LineChart series={series} yMax={Math.min(1, Math.ceil((Math.max(0.05, ...series[0].points.map((p) => p.v)) + 0.05) * 10) / 10)} windows={s.gameWindows} />
       </Section>
 
       <Section title="Regular season results">
@@ -81,5 +101,16 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
         </div>
       </Section>
     </>
+  );
+}
+
+function RosterRow({ p, bench }: { p: import('../../../server/src/types').PlayerLine; bench?: boolean }) {
+  const st = p.game.state;
+  return (
+    <a class={`rowl ${bench ? 'bench' : ''}`} href={playerHref(p.id)}>
+      <Face id={p.id} nfl={p.proTeam ?? ''} />
+      <span class="m"><b>{p.name}</b><small>{bench ? 'Bench' : p.slot} · {p.proTeam} · {st === 'final' ? 'final' : st === 'live' ? 'playing now' : st === 'bye' ? 'bye' : p.game.kickoff ? kickoff(p.game.kickoff) : ''}</small></span>
+      <span class="v num">{st === 'pre' || st === 'bye' || st === 'none' ? '–' : pts(p.points)}<small>proj {pts(p.ours ?? p.projected)}</small></span>
+    </a>
   );
 }

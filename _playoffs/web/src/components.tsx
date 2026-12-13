@@ -4,7 +4,7 @@ import { espnTotal, kickoff, pct, pctRest, pts, useFollow, type LeagueState, typ
 import type { PlayerLine, TeamBox } from '../../server/src/types';
 
 /** Categorical colors (dark-surface steps), assigned by playoff seed so a team keeps its color everywhere. */
-export const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+export const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#d0d6dd', '#9887ef', '#eb6263'];
 export const seedColor = (t: Team | undefined) => SERIES[((t?.seed ?? 1) - 1) % SERIES.length];
 
 export function TeamLogo({ team, size = 40 }: { team?: Team; size?: number }) {
@@ -67,7 +67,7 @@ export function Bar({ value, color = 'var(--accent)', label }: { value: number; 
 }
 
 /** Two-sided win probability bar. */
-export function SplitBar({ left, leftColor = 'var(--home)', rightColor = 'var(--away)' }: { left: number; leftColor?: string; rightColor?: string }) {
+export function SplitBar({ left, leftColor = 'var(--text)', rightColor = 'var(--card-3)' }: { left: number; leftColor?: string; rightColor?: string }) {
   const l = Math.max(0, Math.min(1, left)) * 100;
   return (
     <div class="split" role="img" aria-label={`${l.toFixed(0)}% vs ${(100 - l).toFixed(0)}%`}>

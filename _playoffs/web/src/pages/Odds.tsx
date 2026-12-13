@@ -1,5 +1,5 @@
 import { Bar, LineChart, Section, ShareButton, SplitBar, TeamLogo, seedColor } from '../components';
-import { american, pct, pctRest, teamMap, type HistoryPoint, type LeagueState } from '../lib';
+import { american, pct, pctRest, teamMap, useFollow, type HistoryPoint, type LeagueState } from '../lib';
 import type { PairingOdds } from '../../../server/src/types';
 
 const ROUND_ORDER = ['qf', 'sf', 'fifth', 'final', 'third'];
@@ -10,6 +10,7 @@ const ROUND_TITLE: Record<string, string> = {
 
 export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }) {
   const teams = teamMap(s);
+  const you = useFollow();
   const playoff = [...s.sim.teams].filter((o) => teams.get(o.teamId)!.seed <= 6).sort((a, b) => b.title - a.title);
   const T = (id: number) => teams.get(id)!;
   const pairings = s.sim.pairings.filter((p) => ROUND_ORDER.includes(p.round));
@@ -25,7 +26,7 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
   return (
     <>
       <div class="page-head">
-        <div class="share-head"><h1>Title odds</h1><ShareButton slug="odds" /></div>
+        <div class="share-head"><h1>Title race</h1><ShareButton slug="odds" /></div>
         <p class="lead">Every number here comes from {s.sim.runs.toLocaleString()} simulated playoffs, re-run every five minutes with live scores.</p>
       </div>
 
@@ -35,8 +36,8 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
             <div class="odds-row" key={o.teamId}>
               <TeamLogo team={T(o.teamId)} size={36} />
               <div class="odds-main">
-                <div class="odds-label"><span>{T(o.teamId).name}</span><b>{pct(o.title)}</b></div>
-                <Bar value={o.title} color={seedColor(T(o.teamId))} />
+                <div class="odds-label"><span class={o.teamId === you ? 'you' : ''}>{T(o.teamId).name}</span><b>{pct(o.title)}</b></div>
+                <Bar value={o.title} color={o.teamId === you ? 'var(--you)' : 'var(--text)'} />
               </div>
             </div>
           ))}
@@ -48,15 +49,16 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
       </Section>
 
       <div class="grid-2 tight">
-        <Section title="Title betting board" sub="Fair odds, no house cut">
+        <Section title="Title betting board" sub="Fair odds, no house cut. “$10 pays” is the total a winning $10 bet returns.">
           <div class="table-wrap"><table class="table">
-            <thead><tr><th>Team</th><th class="num">Makes final</th><th class="num">Wins title</th></tr></thead>
+            <thead><tr><th>Team</th><th class="num hide-sm">Makes final</th><th class="num">Wins title</th><th class="num">$10 pays</th></tr></thead>
             <tbody>
               {playoff.map((o) => (
                 <tr key={o.teamId}>
                   <td><a class="team-cell team-link" href={`#/team/${o.teamId}`}><TeamLogo team={T(o.teamId)} size={22} /><span>{T(o.teamId).name}</span></a></td>
-                  <td class="num"><b>{american(o.makeFinal)}</b><span class="muted sub">{pct(o.makeFinal)}</span></td>
+                  <td class="num hide-sm"><b>{american(o.makeFinal)}</b><span class="muted sub">{pct(o.makeFinal)}</span></td>
                   <td class="num"><b>{american(o.title)}</b><span class="muted sub">{pct(o.title)}</span></td>
+                  <td class="num"><b>{o.title > 0 ? `$${Math.round(10 / o.title)}` : '–'}</b></td>
                 </tr>
               ))}
             </tbody>
@@ -89,7 +91,7 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
                 <tr key={o.teamId}>
                   <td><a class="team-cell team-link" href={`#/team/${o.teamId}`}><TeamLogo team={T(o.teamId)} size={22} /><span>{T(o.teamId).name}</span></a></td>
                   {o.place.map((p, i) => (
-                    <td class="num" key={i} style={{ background: `rgba(51,140,237,${(p * 0.85).toFixed(3)})` }}>{p ? pct(p) : ''}</td>
+                    <td class="num" key={i} style={{ background: `rgba(208,214,221,${(p * 0.55).toFixed(3)})` }}>{p ? pct(p) : ''}</td>
                   ))}
                 </tr>
               ))}
@@ -129,7 +131,7 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
         </div>
       </Section>
 
-      <Section title="Games that matter most" sub="100 = the whole title rides on the result. Measures how much the title odds shift between the two outcomes.">
+      <Section title="Games that matter most" sub="How much the title race swings on each result. High: the winner's title odds jump a lot; Low: little changes either way.">
         {['qf', 'sf', 'final'].map((r) => {
           const list = pairings.filter((p) => p.round === r && p.leverage != null).sort((a, b) => (b.leverage ?? 0) - (a.leverage ?? 0));
           if (!list.length) return null;
@@ -140,9 +142,9 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
                 <div class="lev-row" key={`${p.aId}-${p.bId}`}>
                   <div class="odds-label wrap">
                     <span>{r === 'final' ? 'Any pairing' : `${T(p.aId).name} v ${T(p.bId).name}`}</span>
-                    <b>{p.leverage}</b>
+                    <b>{(p.leverage ?? 0) >= 40 ? 'High' : (p.leverage ?? 0) >= 20 ? 'Medium' : 'Low'} <span class="muted small">{p.leverage}/100</span></b>
                   </div>
-                  <Bar value={(p.leverage ?? 0) / 100} />
+                  <Bar value={(p.leverage ?? 0) / 100} color={p.aId === you || p.bId === you ? 'var(--you)' : 'var(--text)'} />
                   {r !== 'final' && p.chance < 0.999 && <div class="muted small">{pct(p.chance)} chance this game happens</div>}
                   {r === 'final' && <div class="muted small">The title rides on it.</div>}
                 </div>

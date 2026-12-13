@@ -238,7 +238,7 @@ function Outlook({ o, live }: { o: PlayerOutlook; live: boolean }) {
         <div class="card pl-tiles">
           <div><span class="stat">{pts(live ? o.mean : o.proj)}</span><span class="muted small">{live ? 'expected final' : 'our projection'}{maybe ? ' if he plays' : ''}</span></div>
           {o.espn != null && <div><span class="stat muted-stat">{pts(o.espn)}</span><span class="muted small">ESPN's projection</span></div>}
-          <div><span class="stat">{pts(o.pct[2])}</span><span class="muted small">median</span></div>
+          <div><span class="stat">{pts(o.pct[2])}+</span><span class="muted small">half the time he scores at least this</span></div>
           <div><span class="stat">{pts(o.pct[0])}–{pts(o.pct[4])}</span><span class="muted small">likely range (80% of runs)</span></div>
           {live ? <div><span class="stat">{pts(o.sofar)}</span><span class="muted small">so far</span></div>
             : <div><span class="stat">{pct(plays)}</span><span class="muted small">chance he plays</span></div>}
@@ -315,7 +315,7 @@ function Dist({ o, x }: { o: PlayerOutlook; x: number }) {
       <div class="muted small pl-dist-note">
         {hover != null && hb != null
           ? <><b>{o.hist.lo + hover}–{o.hist.lo + hover + 1} points</b>: {pct(hb, 1)} of runs{hover === n - 1 ? ' (or more)' : ''}</>
-          : <>Each bar is one point of fantasy scoring; blue bars are {x}+ points. Tap or hover a bar for its share of runs.</>}
+          : <>Each bar is one point of fantasy scoring; bright bars are {x}+ points. Tap or hover a bar for its share of runs.</>}
       </div>
     </div>
   );
