@@ -47,7 +47,7 @@ interface RawEvent { name: string; team: number; st: Stats; play: Omit<GamePlay,
 
 /** One parsed game: player events, each team's offensive drives, scoring through the game and yards gained. */
 interface ParsedGame {
-  v: 4;
+  v: 5;
   events: RawEvent[];
   drives: (DefenseDrive & { team: number })[];
   /** Score after each scoring play: [share played, home, away]. */
@@ -84,6 +84,47 @@ function toGoal(text: string | undefined, offAbbr: string): number | null {
   return m[1] === offAbbr ? 100 - n : n;
 }
 
+/**
+ * Play text occasionally misses a play or is a yard off the official stats (which decide the yardage bonuses), so once
+ * a game is final each player's yards, catches, interceptions and lost fumbles are squared with the box score: the
+ * difference goes on his last play of that kind. Names two players on a team share are left alone.
+ */
+const BOX: Record<string, Record<string, number>> = { passing: { YDS: 3, INT: 20 }, rushing: { YDS: 24 }, receiving: { REC: 53, YDS: 42 }, fumbles: { FUM: 68, LOST: 72 } };
+function reconcile(out: RawEvent[], summary: any) {
+  const key = (team: number, first: string, last: string) => `${team}|${first[0]?.toLowerCase()}:${norm(last)}`;
+  const evKey = (e: RawEvent) => { const s = splitAbbrev(e.name); return s ? `${e.team}|${s[0][0]}:${s[1]}` : null; };
+  const official = new Map<string, Record<number, number>>(), seen = new Map<string, Set<string>>();
+  for (const t of summary?.boxscore?.players ?? []) {
+    const team = Number(t.team?.id);
+    for (const cat of t.statistics ?? []) {
+      const map = BOX[cat.name];
+      if (!map) continue;
+      for (const a of cat.athletes ?? []) {
+        const [first, ...rest] = String(a.athlete?.displayName ?? '').split(' ');
+        if (!first || !rest.length) continue;
+        const k = key(team, first, rest.join(' '));
+        const who = seen.get(k) ?? new Set(); who.add(String(a.athlete?.id)); seen.set(k, who);
+        const o = official.get(k) ?? {};
+        (cat.labels ?? []).forEach((l: string, i: number) => { const id = map[l]; const v = Number(a.stats?.[i]); if (id != null && Number.isFinite(v)) o[id] = v; });
+        official.set(k, o);
+      }
+    }
+  }
+  const mine = new Map<string, RawEvent[]>();
+  for (const e of out) { const k = evKey(e); if (k && e.role !== 'defense' && e.role !== 'kicker') mine.set(k, [...(mine.get(k) ?? []), e]); }
+  for (const [k, o] of official) {
+    const evs = mine.get(k);
+    if (!evs?.length || (seen.get(k)?.size ?? 0) > 1) continue;
+    for (const [id, v] of Object.entries(o)) {
+      const have = evs.reduce((a, e) => a + (e.st[Number(id)] ?? 0), 0);
+      const d = v - have;
+      if (!d || Math.abs(d) > 40) continue; // a big gap means a misread name, not a missed play
+      const last = [...evs].reverse().find((e) => e.st[Number(id)] != null) ?? evs[evs.length - 1];
+      last.st = { ...last.st, [id]: (last.st[Number(id)] ?? 0) + d };
+    }
+  }
+}
+
 /** Reads one game summary into per-player events (only offensive skill plays: passes, targets, runs, sacks, fumbles, 2-pt tries). */
 function parsePlays(summary: any): ParsedGame {
   const out: RawEvent[] = [];
@@ -114,7 +155,13 @@ function parsePlays(summary: any): ParsedGame {
         .replace(new RegExp(`^.*?(reported in as eligible|Direct snap to ${NAME}|is now playing [^.]*?|Shotgun|Pistol|[A-Z][a-z]+ formation)\\.\\s*`), '')
         .replace(/^\s*(\([^)]*\)\s*)+/, '');
     }
-    if (/No Play|NULLIFIED/i.test(text)) continue;
+    text = text.trim(); // some plays start with a stray space
+    if (/No Play/i.test(text)) continue;
+    // A touchdown wiped out by a foul enforced from its spot still counts up to the spot (handled below as a foul).
+    if (/TOUCHDOWN NULLIFIED by Penalty/.test(text) && /enforced at [A-Z]{2,4} \d/.test(text)) text = text.replace(/,?\s*TOUCHDOWN NULLIFIED by Penalty\.?/, '. ');
+    if (/NULLIFIED/i.test(text)) continue;
+    // A botched snap the quarterback falls on and then throws: read the throw.
+    text = text.replace(new RegExp(`^${NAME} (?:to [A-Z]{0,4} ?\\d+ )?for -?\\d+ yards?\\. FUMBLES, and recovers at [A-Z]{0,4} ?\\d+\\.\\s*(?=${NAME} pass )`), '');
     const off = Number(p.start?.team?.id ?? 0);
     const per = Number(p.period?.number ?? 1);
     const clk = String(p.clock?.displayValue ?? '');
@@ -221,43 +268,66 @@ function parsePlays(summary: any): ParsedGame {
     if (!lead) continue;
     const rest = text.slice(lead.length);
     const first = rest.split(/\.\s/)[0];
-    const td = /TOUCHDOWN/.test(text);
+    // The touchdown is the offense's only if it didn't lose the ball first (a fumble or interception returned for a
+    // score belongs to the defense), and it goes to whoever carried it in: the last lateral receiver, if any.
+    const tdAt = text.indexOf('TOUCHDOWN');
+    const lostFirst = tdAt >= 0 && (/INTERCEPTED/.test(text.slice(0, tdAt)) || (() => {
+      const f = text.slice(0, tdAt).lastIndexOf('FUMBLES');
+      if (f < 0) return false;
+      const rec = text.slice(f, tdAt).match(/RECOVERED by ([A-Z]{2,3})-/)?.[1];
+      return !!rec && canon(rec) !== canon(abbrOf.get(off));
+    })());
+    const td = tdAt >= 0 && !lostFirst;
     // Laterals after the catch or run: each carrier is credited with his leg (receiving or rushing yards); a passer gets them all.
     const laterals = rest.split(/\.\s*Lateral to /).slice(1).flatMap((seg) => {
       const m = seg.match(new RegExp(`^(${NAME})`));
       return m && !/INTERCEPTED|FUMBLES/.test(rest.split(seg)[0].slice(-80)) ? [{ name: m[1], y: yards(seg.split(/FUMBLES|\.\s*Lateral/)[0]) }] : [];
     });
     const latY = laterals.reduce((a, l) => a + l.y, 0);
+    const latTd = td && laterals.length > 0; // the last lateral receiver scored
+    // An accepted offensive foul past the line (holding on a long run) is enforced from its spot: the carrier is
+    // credited only with the yards up to it.
+    const foul = text.match(/PENALTY on ([A-Z]{2,3})-[^,]*,[^,]*, \d+ yards?, enforced at ([A-Z]{2,4} \d{1,2}|50)/);
+    const foulSpot = foul && canon(foul[1]) === canon(abbrOf.get(off)) ? toGoal(foul[2] === '50' ? '50' : foul[2].replace(/^([A-Z]+)/, (a) => canon(a)!), canon(abbrOf.get(off)) ?? '') : null;
+    const toSpot = (y: number) => (foulSpot != null && los - foulSpot >= 0 && los - foulSpot < y ? los - foulSpot : y);
     if (/^ pass/.test(rest) && !/sacked/.test(first)) {
       const tgt = rest.match(new RegExp(` to (${NAME})`))?.[1];
       const intc = /INTERCEPTED/.test(rest), inc = /incomplete/.test(first);
-      const y = !inc && !intc ? yards(rest.split(/\.\s*Lateral to /)[0]) : 0;
+      const y = !inc && !intc ? toSpot(yards(rest.split(/\.\s*Lateral to /)[0])) : 0;
       const deep = /\bdeep\b/.test(first);
       const side = sideOf(first);
       const kind = intc ? 'int' : inc ? 'inc' : 'catch';
       add(lead, 'passer', { 0: 1, ...(inc || intc ? {} : { 1: 1, 3: y + latY }), ...(td && !intc ? { 4: 1 } : {}), ...(intc ? { 20: 1 } : {}) }, { kind, yds: y, side, deep, td: td && !intc, target: tgt });
-      if (tgt) add(tgt, 'target', { 58: 1, ...(inc || intc ? {} : { 53: 1, 42: y }), ...(td && !intc ? { 43: 1 } : {}) }, { kind, yds: y, side, deep, td: td && !intc });
-      if (!inc && !intc) for (const l of laterals) add(l.name, 'target', { 42: l.y }, { kind: 'run', yds: l.y, side, deep });
+      if (tgt) add(tgt, 'target', { 58: 1, ...(inc || intc ? {} : { 53: 1, 42: y }), ...(td && !intc && !latTd ? { 43: 1 } : {}) }, { kind, yds: y, side, deep, td: td && !intc && !latTd });
+      if (!inc && !intc) laterals.forEach((l, i) => { const t = latTd && i === laterals.length - 1; add(l.name, 'target', { 42: l.y, ...(t ? { 43: 1 } : {}) }, { kind: 'run', yds: l.y, side, deep, td: t }); });
     } else if (/sacked/.test(first)) {
       add(lead, 'passer', { 64: 1 }, { kind: 'sack', yds: yards(first) });
     } else if (/^ (up the middle|left|right|scrambles|kneels|rushed|to |for |pushed|ran |guard|tackle|end|middle)/.test(rest)
       && !/(punts|kicks|field goal|extra point|spiked)/.test(first) && /Rush|Touchdown|Fumble/.test(type)) {
-      const y = yards(rest.split(/FUMBLES|Lateral/)[0]);
+      const y = toSpot(yards(rest.split(/FUMBLES|Lateral/)[0]));
       const tdRun = td && /Rushing Touchdown/.test(type);
-      add(lead, 'rusher', { 23: 1, 24: y, ...(tdRun ? { 25: 1 } : {}) }, { kind: 'run', yds: y, side: /up the middle/.test(first) ? 'M' : sideOf(first), td: tdRun });
-      for (const l of laterals) add(l.name, 'rusher', { 24: l.y }, { kind: 'run', yds: l.y });
+      add(lead, 'rusher', { 23: 1, 24: y, ...(tdRun && !latTd ? { 25: 1 } : {}) }, { kind: 'run', yds: y, side: /up the middle/.test(first) ? 'M' : sideOf(first), td: tdRun && !latTd });
+      laterals.forEach((l, i) => { const t = tdRun && latTd && i === laterals.length - 1; add(l.name, 'rusher', { 24: l.y, ...(t ? { 25: 1 } : {}) }, { kind: 'run', yds: l.y, td: t }); });
     }
     // The fumbler is the last ball carrier named before "FUMBLES" (names in parentheses are tacklers/forcers).
     // An upper-case "RECOVERED by" marks a change of possession, i.e. a lost fumble.
-    const fi = text.indexOf('FUMBLES');
-    if (fi >= 0) {
+    // A play can hold several fumbles (a teammate recovers, then fumbles again): each one is scored on its own, and
+    // a lost one flips which team the next carrier plays for.
+    const fumbles = [...text.matchAll(/FUMBLES/g)].map((m) => m.index!);
+    let flips = 0;
+    fumbles.forEach((fi, k) => {
       const before = text.slice(0, fi).replace(/\([^)]*\)/g, '').replace(/\[[^\]]*\]/g, '');
       const carriers = [...before.matchAll(new RegExp(`(?:^|\\.\\s+|\\bto |\\bby )(${NAME})(?= |\\.|$)`, 'g'))].map((x) => x[1]);
       const name = carriers[carriers.length - 1];
       // Defenders after a turnover and kick returners play for the other team.
-      const turned = /INTERCEPTED|kicks|punts/.test(before);
-      if (name) add(name, 'fumble', { 68: 1, ...(/RECOVERED by/.test(text.slice(fi)) ? { 72: 1 } : {}) }, { kind: 'fumble' }, turned ? def : off);
-    }
+      const turned = (/INTERCEPTED|kicks|punts/.test(before) ? 1 : 0) + flips;
+      const team = turned % 2 ? def : off;
+      const seg = text.slice(fi, fumbles[k + 1] ?? text.length);
+      const rec = seg.match(/RECOVERED by ([A-Z]{2,4})-/)?.[1];
+      const lost = !!rec && canon(rec) !== canon(abbrOf.get(team));
+      if (lost) flips++;
+      if (name) add(name, 'fumble', { 68: 1, ...(lost ? { 72: 1 } : {}) }, { kind: 'fumble' }, team);
+    });
   }
   // Drives, by offense: where each started and ended (yards from the end zone the defense protects) and the result.
   const drives: ParsedGame['drives'] = [];
@@ -282,7 +352,8 @@ function parsePlays(summary: any): ParsedGame {
     if (v != null && Number.isFinite(Number(v))) yardsOf[Number(t.team?.id)] = Number(v);
   }
   const done = comp?.status?.type?.completed === true;
-  return { v: 4, events: out, drives, scores, home, away, abbr: Object.fromEntries(abbrOf), yards: yardsOf, nonOff, nonOffAt, done };
+  if (done) reconcile(out, summary);
+  return { v: 5, events: out, drives, scores, home, away, abbr: Object.fromEntries(abbrOf), yards: yardsOf, nonOff, nonOffAt, done };
 }
 
 /**
@@ -303,7 +374,7 @@ export async function buildPlays(
     if (!existsSync(f)) return null;
     try {
       const v = JSON.parse(readFileSync(f, 'utf8'));
-      return v?.v === 4 && Array.isArray(v.events) && Array.isArray(v.scores) && Array.isArray(v.drives) && v.yards && typeof v.yards === 'object' ? v : null;
+      return v?.v === 5 && Array.isArray(v.events) && Array.isArray(v.scores) && Array.isArray(v.drives) && v.yards && typeof v.yards === 'object' ? v : null;
     } catch { return null; }
   };
   // Finished games come from the cache; the rest are fetched together (a few at a time).
@@ -375,3 +446,6 @@ export async function buildPlays(
   }
   return { byPlayer: out, defense };
 }
+
+/** For offline accuracy checks against box scores. */
+export const parseGameForCheck = (summary: unknown) => parsePlays(summary);
