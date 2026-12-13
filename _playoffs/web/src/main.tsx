@@ -3,7 +3,6 @@ import { useEffect } from 'preact/hooks';
 import { ago, currentMatchupOf, pct, pts, roundName, setFollow, useFollow, useLeague, useRoute, type LeagueState } from './lib';
 import { TeamLogo } from './components';
 import { useState } from 'preact/hooks';
-import { Home } from './pages/Home';
 import { Odds } from './pages/Odds';
 import { Toilet } from './pages/Toilet';
 import { Game } from './pages/Game';
@@ -17,6 +16,7 @@ import { Accuracy } from './pages/Accuracy';
 import { Season } from './pages/Season';
 import { WeekPage } from './pages/Week';
 import { Teams } from './pages/Teams';
+import { Live } from './pages/Live';
 import './styles.css';
 
 const MIN = 60_000;
@@ -72,7 +72,7 @@ function App() {
   else if (tab === 'player' && route[1]) body = <PlayerPage s={s} id={Number(route[1])} sp={route[2] ? Number(route[2]) : undefined} />;
   else if (tab === 'team' && route[1]) body = <TeamPage s={s} history={history} id={Number(route[1])} />;
   else if (tab === 'teams') body = <Teams s={s} view={route[1]} />;
-  else body = <Home s={s} history={history} />;
+  else body = <Live s={s} history={history} />;
 
   const section = sectionOf(route, s);
   const you = useFollow();

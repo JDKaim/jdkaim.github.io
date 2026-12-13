@@ -204,7 +204,8 @@ h2.sec small { font: 500 13.5px Barlow, sans-serif; color: var(--text-2); }
 
 /* Matchup cards */
 .matchup-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; transition: transform 0.15s, border-color 0.2s; }
-.matchup-card:hover { transform: translateY(-2px); border-color: #3a4a63; }
+.matchup-card:hover { border-color: var(--ink); }
+.matchup-card.mine { border-color: var(--you); }
 .mc-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-width: 0; }
 .mc-top .eyebrow { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mc-side { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -812,3 +813,39 @@ td .down { color: var(--bad); font-weight: 700; }
 /* A shared item's row, flashed when its link opens. */
 @keyframes share-flash { 0%, 70% { outline-color: var(--accent); } 100% { outline-color: transparent; } }
 .share-focus { outline: 2px solid transparent; outline-offset: 2px; animation: share-flash 3s ease-out; }
+
+/* ---- Redesign shared pieces ---- */
+.cols { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.cols > div { min-width: 0; }
+@media (max-width: 899px) { .cols { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+.sec-more { margin-left: auto; font: 600 14px Barlow, sans-serif; color: var(--text); white-space: nowrap; }
+.note { color: var(--text-2); font-size: 13.5px; margin: 8px 2px 0; line-height: 1.45; }
+.follow-hint { background: var(--card); border: 1px dashed var(--ink); border-radius: var(--radius); padding: 12px 14px; margin-top: 26px; }
+.tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.tile { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 2px 8px; background: var(--card); border-radius: 8px; border: 1.5px solid transparent; min-width: 0; }
+.tile.mine { border-color: var(--you); } .tile.mine b { color: var(--you); }
+.tile .logo { border-radius: 50%; }
+.tile-n { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; padding: 0 4px; }
+.tile b { font: 700 21px/1 'Barlow Condensed', sans-serif; }
+.tile i { font-style: normal; font-size: 12px; color: var(--text-2); } .tile i.dn { color: var(--bad); }
+@media (max-width: 520px) { .tiles { gap: 4px; } .tile b { font-size: 19px; } }
+.flat { background: var(--card); border-radius: var(--radius); overflow: hidden; }
+.rowl { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 58px; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--text); }
+.rowl:first-child { border-top: 0; }
+a.rowl:hover { background: var(--card-2); }
+.rowl .m { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rowl .m b { font-weight: 600; } .rowl .m small { color: var(--text-2); font-size: 13px; }
+.rowl .v { font: 700 20px/1.1 'Barlow Condensed', sans-serif; text-align: right; white-space: nowrap; }
+.rowl .v small { display: block; font: 500 12.5px Barlow, sans-serif; color: var(--text-2); margin-top: 2px; }
+.rowl .v.dn { color: var(--bad); }
+.rowl .rank { width: 20px; text-align: center; color: var(--text-2); font-weight: 600; }
+.face { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--card-3); flex: none; }
+.face.dst { border-radius: 0; background: none; object-fit: contain; }
+.meter { display: block; height: 5px; background: var(--card-3); border-radius: 3px; margin-top: 5px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--text); border-radius: 3px; } .meter.bad i { background: var(--bad); } .meter.you i { background: var(--you); }
+.rg + .rg { border-top: 1px solid var(--ink); }
+.rg-h { display: flex; justify-content: space-between; gap: 10px; padding: 10px 14px 4px; font-weight: 600; font-size: 14px; color: var(--text-2); }
+.rg .rowl { border-top: 0; min-height: 54px; }
+.rg .rowl .m b { white-space: normal; }
+.live .lead { margin-top: 4px; }
+.grid-2 { gap: 8px; }

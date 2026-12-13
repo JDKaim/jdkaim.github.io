@@ -84,6 +84,7 @@ export function StatusPill({ m }: { m: Matchup }) {
 }
 
 export function MatchupCard({ m, teams, compact, href, records }: { m: Matchup; teams: Map<number, Team>; compact?: boolean; href?: string; records?: Record<number, [number, number, number]> | null }) {
+  const you = useFollow();
   const a = teams.get(m.homeId);
   const b = m.awayId != null ? teams.get(m.awayId) : undefined;
   const p = m.homeWinProb ?? 0.5;
@@ -94,18 +95,18 @@ export function MatchupCard({ m, teams, compact, href, records }: { m: Matchup; 
     <div class={`mc-side ${align} ${m.status === 'final' && !won ? 'lost' : ''}`}>
       <TeamLogo team={t} size={compact ? 40 : 52} />
       <div class="mc-team">
-        <div class="mc-name">{t?.name ?? 'TBD'}</div>
+        <div class={`mc-name ${t && t.id === you ? 'you' : ''}`}>{t?.name ?? 'TBD'}</div>
         <div class="mc-meta">{!t ? '' : records !== undefined ? (records?.[t.id] ? `${records[t.id][0]}-${records[t.id][1]}${records[t.id][2] ? `-${records[t.id][2]}` : ''} after this week` : '') : `#${t.seed} seed · ${t.wins}-${t.losses}`}</div>
       </div>
       <div class="mc-score">
         <div class="big">{showPts ? pts(score) : pts(proj)}</div>
-        {m.status !== 'final' && <div class="mc-meta">{showPts ? <span class="ours">ours {pts(proj)}</span> : <span class="ours">our projection</span>}{espn != null && <span class="nowrap"> · ESPN {pts(espn)}</span>}</div>}
-        {box && m.status === 'live' && <div class="mc-meta">{box.playersLive} playing · {box.playersLeft} to go</div>}
+        {m.status !== 'final' && <div class="mc-meta">{showPts ? <span>Projected {pts(proj)}</span> : <span>projected</span>}{espn != null && <span class="nowrap"> · ESPN {pts(espn)}</span>}</div>}
+        {box && m.status === 'live' && <div class="mc-meta">{box.playersLive + box.playersLeft > 0 ? `${box.playersLive + box.playersLeft} left to play` : 'all done'}</div>}
       </div>
     </div>
   );
   return (
-    <a class={`card matchup-card ${compact ? 'compact' : ''}`} href={href ?? (m.id.startsWith('tb-') ? '#/toilet' : `#/game/${m.id}`)}>
+    <a class={`card matchup-card ${compact ? 'compact' : ''} ${you != null && (m.homeId === you || m.awayId === you) ? 'mine' : ''}`} href={href ?? (m.id.startsWith('tb-') ? '#/toilet' : `#/game/${m.id}`)}>
       <div class="mc-top">
         <span class="eyebrow">{m.label}</span>
         <StatusPill m={m} />
@@ -115,7 +116,7 @@ export function MatchupCard({ m, teams, compact, href, records }: { m: Matchup; 
       {m.homeWinProb != null && (
         <div class="mc-prob">
           <span>{pct(p)}</span>
-          <SplitBar left={p} />
+          <SplitBar left={p} leftColor={m.homeId === you ? 'var(--you)' : p >= 0.5 ? 'var(--text)' : 'var(--card-3)'} rightColor={m.awayId === you ? 'var(--you)' : p < 0.5 ? 'var(--text)' : 'var(--card-3)'} />
           <span>{pctRest(p)}</span>
         </div>
       )}

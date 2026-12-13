@@ -108,8 +108,18 @@ export function ago(t: number) {
   return h < 24 ? `${h}h ago` : `${Math.round(h / 24)}d ago`;
 }
 
+/** League members are on Pacific time, so every time on the site is shown in PT and says so. */
 export const kickoff = (t: number) =>
-  new Date(t).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  new Date(t).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'short', hour: 'numeric', minute: '2-digit' }).replace(':00', '') + ' PT';
+
+/** Short team names for tight spots (tiles, sublines, chart labels). */
+const SHORT: Record<number, string> = { 1: 'Daktator', 3: 'Ladd', 4: 'Njigbas', 5: 'Kart', 7: 'Hoops', 8: 'Penix', 9: 'Flowers', 10: 'drake london', 12: 'Punishment', 14: 'Ra and roll', 15: 'robolx', 16: 'Trailer Park' };
+export function shortName(t: Team | undefined) {
+  if (!t) return 'TBD';
+  if (SHORT[t.id]) return SHORT[t.id];
+  const n = t.name.replace(/^the\s+/i, '');
+  return n.length <= 12 ? n : n.split(/\s+/).at(-1)!;
+}
 
 export function teamMap(s: LeagueState) {
   return new Map(s.teams.map((t) => [t.id, t]));
