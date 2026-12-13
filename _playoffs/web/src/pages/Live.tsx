@@ -38,7 +38,7 @@ export function Live({ s, history }: { s: LeagueState; history: HistoryPoint[] }
         <div>
           <h2 class="sec">Games</h2>
           <div class="grid-2">{winners.map((m) => <MatchupCard key={m.id} m={m} teams={teams} compact />)}</div>
-          <h2 class="sec">Title odds <small>{base ? `change since ${base.day}` : ''}</small><a class="sec-more" href="#/odds">The race ›</a></h2>
+          <h2 class="sec">Title odds <small>{base ? `change since ${base.day}` : ''}</small><a class="sec-more" href="#/race">The race ›</a></h2>
           <TitleTiles s={s} history={history} />
           {history.some((h) => (h.events ?? []).length) && (
             <>

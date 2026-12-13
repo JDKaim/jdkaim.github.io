@@ -17,6 +17,7 @@ import { Season } from './pages/Season';
 import { WeekPage } from './pages/Week';
 import { Teams } from './pages/Teams';
 import { Live } from './pages/Live';
+import { Race } from './pages/Race';
 import './styles.css';
 
 const MIN = 60_000;
@@ -71,6 +72,7 @@ function App() {
   else if (tab === 'week') body = <WeekPage s={s} week={route[1] ? Number(route[1]) : undefined} />;
   else if (tab === 'player' && route[1]) body = <PlayerPage s={s} id={Number(route[1])} sp={route[2] ? Number(route[2]) : undefined} />;
   else if (tab === 'team' && route[1]) body = <TeamPage s={s} history={history} id={Number(route[1])} />;
+  else if (tab === 'race') body = <Race s={s} history={history} />;
   else if (tab === 'teams') body = <Teams s={s} view={route[1]} />;
   else body = <Live s={s} history={history} />;
 
@@ -173,7 +175,7 @@ function FollowPicker({ s, you, close }: { s: LeagueState; you: number | null; c
 type Section = 'live' | 'race' | 'teams' | 'history';
 const SECTIONS: { key: Section; label: string; href: string }[] = [
   { key: 'live', label: 'Live', href: '#/' },
-  { key: 'race', label: 'Race', href: '#/odds' },
+  { key: 'race', label: 'Race', href: '#/race' },
   { key: 'teams', label: 'Teams', href: '#/teams' },
   { key: 'history', label: 'History', href: '#/week' },
 ];
@@ -191,6 +193,7 @@ const CHIPS: Record<Section, Chip[]> = {
     { label: 'NFL slate', href: '#/nfl', match: (r) => r[0] === 'nfl' && !r[1] },
   ],
   race: [
+    { label: 'Title race', href: '#/race', match: (r) => r[0] === 'race' },
     { label: 'Odds', href: '#/odds', match: (r) => r[0] === 'odds' },
     { label: 'Toilet Bowl', href: '#/toilet', match: (r) => r[0] === 'toilet' },
     { label: 'What if', href: '#/whatif', match: (r) => r[0] === 'whatif' },
@@ -209,7 +212,7 @@ const CHIPS: Record<Section, Chip[]> = {
 /** Which of the four sections a route belongs to; old URLs all keep working and just light up their section. */
 function sectionOf(r: string[], s: LeagueState | null): Section {
   const t = r[0] ?? '';
-  if (['odds', 'toilet', 'whatif'].includes(t)) return 'race';
+  if (['race', 'odds', 'toilet', 'whatif'].includes(t)) return 'race';
   if (t === 'teams' || t === 'team') return 'teams';
   if (['week', 'recap', 'season', 'accuracy'].includes(t)) return 'history';
   if ((t === 'game' || t === 'player') && r[2] && s && Number(r[2]) < s.currentScoringPeriod) return 'history';

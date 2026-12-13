@@ -1,4 +1,5 @@
-import { Bar, LineChart, Section, ShareButton, SplitBar, TeamLogo, seedColor } from '../components';
+import { useState } from 'preact/hooks';
+import { Bar, Section, ShareButton, SplitBar, TeamLogo } from '../components';
 import { american, pct, pctRest, teamMap, useFollow, type HistoryPoint, type LeagueState } from '../lib';
 import type { PairingOdds } from '../../../server/src/types';
 
@@ -11,42 +12,18 @@ const ROUND_TITLE: Record<string, string> = {
 export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }) {
   const teams = teamMap(s);
   const you = useFollow();
+  const [showAllOpp, setShowAllOpp] = useState(false);
   const playoff = [...s.sim.teams].filter((o) => teams.get(o.teamId)!.seed <= 6).sort((a, b) => b.title - a.title);
   const T = (id: number) => teams.get(id)!;
   const pairings = s.sim.pairings.filter((p) => ROUND_ORDER.includes(p.round));
   const byRound = ROUND_ORDER.map((r) => ({ r, list: pairings.filter((p) => p.round === r) })).filter((g) => g.list.length);
 
-  const series = playoff.map((o) => ({
-    name: T(o.teamId).name,
-    color: seedColor(T(o.teamId)),
-    points: history.map((h) => ({ t: h.t, v: h.title[o.teamId] ?? 0 })),
-  }));
-  const yMax = Math.min(1, Math.ceil((Math.max(0.1, ...series.flatMap((x) => x.points.map((p) => p.v))) + 0.05) * 10) / 10);
-
   return (
     <>
       <div class="page-head">
-        <div class="share-head"><h1>Title race</h1><ShareButton slug="odds" /></div>
-        <p class="lead">Every number here comes from {s.sim.runs.toLocaleString()} simulated playoffs, re-run every five minutes with live scores.</p>
+        <div class="share-head"><h1>Odds</h1><ShareButton slug="odds" /></div>
+        <p class="lead">Betting lines, paths to the title and the games that decide it, from {s.sim.runs.toLocaleString()} simulated playoffs re-run every five minutes. The big picture is on <a class="u" href="#/race">Title race</a>.</p>
       </div>
-
-      <Section title="Championship odds" sub="Rosters and player projections">
-        <div class="odds-list">
-          {playoff.map((o) => (
-            <div class="odds-row" key={o.teamId}>
-              <TeamLogo team={T(o.teamId)} size={36} />
-              <div class="odds-main">
-                <div class="odds-label"><span class={o.teamId === you ? 'you' : ''}>{T(o.teamId).name}</span><b>{pct(o.title)}</b></div>
-                <Bar value={o.title} color={o.teamId === you ? 'var(--you)' : 'var(--text)'} />
-              </div>
-            </div>
-          ))}
-        </div>
-      </Section>
-
-      <Section title="Title odds over time">
-        <LineChart series={series} yMax={yMax} windows={s.gameWindows} />
-      </Section>
 
       <div class="grid-2 tight">
         <Section title="Title betting board" sub="Fair odds, no house cut. “$10 pays” is the total a winning $10 bet returns.">
@@ -82,36 +59,21 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
         </Section>
       </div>
 
-      <Section title="Finish position" sub="Chance of each final placing, 1st through 6th">
-        <div class="table-wrap">
-          <table class="table heat">
-            <thead><tr><th>Team</th>{['1st', '2nd', '3rd', '4th', '5th', '6th'].map((p) => <th class="num" key={p}>{p}</th>)}</tr></thead>
-            <tbody>
-              {playoff.map((o) => (
-                <tr key={o.teamId}>
-                  <td><a class="team-cell team-link" href={`#/team/${o.teamId}`}><TeamLogo team={T(o.teamId)} size={22} /><span>{T(o.teamId).name}</span></a></td>
-                  {o.place.map((p, i) => (
-                    <td class="num" key={i} style={{ background: `rgba(208,214,221,${(p * 0.55).toFixed(3)})` }}>{p ? pct(p) : ''}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Section>
-
       <Section title="Win odds, every title-path game" sub="Each possible pairing, with the chance it happens. 3rd place uses the same two-week format as the final.">
-        {byRound.map(({ r, list }) => (
-          <div key={r} class="round-group">
-            <h3 class="subhead">{ROUND_TITLE[r]}</h3>
-            {list.map((p) => <PairRow key={`${p.round}${p.aId}${p.bId}`} p={p} teams={teams} />)}
-          </div>
-        ))}
+        <details class="more-box">
+          <summary>Show all {pairings.length} possible games</summary>
+          {byRound.map(({ r, list }) => (
+            <div key={r} class="round-group">
+              <h3 class="subhead">{ROUND_TITLE[r]}</h3>
+              {list.map((p) => <PairRow key={`${p.round}${p.aId}${p.bId}`} p={p} teams={teams} />)}
+            </div>
+          ))}
+        </details>
       </Section>
 
-      <Section title="Championship opponents" sub="Who each team is likely to face, assuming they make the final">
+      <Section title="Championship opponents" sub={`Who ${showAllOpp ? 'each team is' : you != null ? 'your team is' : 'the favorite is'} likely to face, assuming they make the final`}>
         <div class="grid-3">
-          {playoff.filter((o) => o.makeFinal > 0).map((o) => (
+          {playoff.filter((o) => o.makeFinal > 0).sort((x, y) => +(y.teamId === you) - +(x.teamId === you)).slice(0, showAllOpp ? 99 : 1).map((o) => (
             <div class="card" key={o.teamId}>
               <div class="card-head"><TeamLogo team={T(o.teamId)} size={32} /><div><b>{T(o.teamId).name}</b><div class="muted small">{pct(o.makeFinal)} to make the final</div></div></div>
               <table class="table compact">
@@ -129,6 +91,7 @@ export function Odds({ s, history }: { s: LeagueState; history: HistoryPoint[] }
             </div>
           ))}
         </div>
+              {!showAllOpp && <button class="more-btn" onClick={() => setShowAllOpp(true)}>Show every team</button>}
       </Section>
 
       <Section title="Games that matter most" sub="How much the title race swings on each result. High: the winner's title odds jump a lot; Low: little changes either way.">

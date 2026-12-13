@@ -375,7 +375,7 @@ function Stake({ s, history, m, ids }: { s: LeagueState; history: HistoryPoint[]
   }).filter(Boolean);
   if (!rows.length) return null;
   return (
-    <a class="card stake" href={m.bracket === 'winners' ? '#/odds' : '#/toilet'}>
+    <a class="card stake" href={m.bracket === 'winners' ? '#/race' : '#/toilet'}>
       <div class="stake-h">What's at stake <span>{m.bracket === 'winners' ? 'Bracket ›' : 'Toilet Bowl ›'}</span></div>
       {rows}
     </a>

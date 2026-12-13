@@ -22,6 +22,7 @@
   --bad: #E9A23B;
   --gold: #E8EEF2;
   --ours: #9EACB8;
+  --g1: #D5DCE2; --g2: #A9B5BF; --g3: #7D8C98; --g4: #5A6976; --g5: #3F4C58; --g6: #2B3640;
   --radius: 10px;
   font-family: Barlow, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
@@ -875,3 +876,15 @@ a.rowl:hover { background: var(--card-2); }
 .wi-sticky b { font-weight: 700; } .wi-sticky i { font-style: normal; color: var(--text-2); } .wi-sticky i.dn { color: var(--bad); }
 .wi-sticky-more { margin-left: auto; font-weight: 600; }
 @media (max-width: 899px) { .wi-sticky { top: 58px; } }
+.your-path { margin-top: 10px; padding: 4px 0 10px; }
+.yp-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; padding: 6px 14px 0; }
+.yp-steps div { display: flex; flex-direction: column; } .yp-steps b { font: 700 26px/1 'Barlow Condensed', sans-serif; } .yp-steps span { font-size: 13px; color: var(--text-2); margin-top: 3px; }
+.fin { padding: 8px 14px 10px; }
+.fin-row { display: grid; grid-template-columns: 120px 1fr; gap: 10px; align-items: center; margin: 7px 0; }
+.fin-n { display: flex; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fin-n .logo { border-radius: 50%; flex: none; }
+.fin-bar { display: flex; height: 20px; gap: 2px; } .fin-bar i { display: block; border-radius: 2px; font: 600 11.5px/20px Barlow, sans-serif; text-align: center; font-style: normal; overflow: hidden; }
+.fin-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12.5px; color: var(--text-2); margin-top: 8px; } .fin-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
+.more-box > summary, .more-btn { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 8px; padding: 0 14px; border: 1.5px solid var(--ink); border-radius: 8px; background: none; color: var(--text); font: 600 14.5px Barlow, sans-serif; cursor: pointer; list-style: none; width: 100%; }
+.more-box > summary::-webkit-details-marker { display: none; }
+.more-box[open] > summary { margin-bottom: 10px; }
+a.u { text-decoration: underline; color: var(--text); }
