@@ -200,6 +200,13 @@ function timeWarp(t0: number, t1: number, windows: [number, number][] = []) {
   return { u, bands: inRange };
 }
 
+/** A series' value at time t: its point there, else its last point before (series sampled at different times). */
+const atOrBefore = (pts: { t: number; v: number }[], t: number) => {
+  let hit: { t: number; v: number } | undefined;
+  for (const p of pts) { if (p.t > t) break; hit = p; }
+  return hit;
+};
+
 export function LineChart({
   series, height = 260, yMax = 1, format = (v: number) => pct(v), markers = [], windows,
 }: {
@@ -227,7 +234,7 @@ export function LineChart({
   const times = [...new Set(all.map((p) => p.t))].sort((a, b) => a - b);
   const ht = hover != null ? times[hover] : null;
   // Round gridlines (10%, 20%...) rather than quarters of yMax, which would label 37.5% as "38%".
-  const step = [0.025, 0.05, 0.1, 0.2, 0.25].find((x) => yMax / x <= 5.0001) ?? yMax / 4;
+  const step = (yMax > 1 ? [5, 10, 20, 25, 50, 100] : [0.025, 0.05, 0.1, 0.2, 0.25]).find((x) => yMax / x <= 5.0001) ?? yMax / 4;
   const ticks = Array.from({ length: Math.floor(yMax / step + 1e-6) + 1 }, (_, i) => i * step);
   const last = series.map((s) => ({ s, v: s.points.at(-1)?.v ?? 0 })).sort((a, b) => b.v - a.v);
 
@@ -313,7 +320,7 @@ export function LineChart({
             <g>
               <line x1={x(ht)} x2={x(ht)} y1={padT} y2={H - padB} class="crosshair" />
               {series.map((s) => {
-                const p = s.points.find((q) => q.t === ht);
+                const p = atOrBefore(s.points, ht);
                 return p ? <circle key={s.name} cx={x(p.t)} cy={y(p.v)} r={4} fill={s.color} stroke="var(--card)" stroke-width={2} /> : null;
               })}
             </g>
@@ -323,7 +330,7 @@ export function LineChart({
           <div class="tooltip" style={tipLeft ? { right: `${W - x(ht) + 12}px` } : { left: `${x(ht) + 12}px` }}>
             <div class="tt-head">{new Date(ht).toLocaleString(undefined, sameDay ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</div>
             {series
-              .map((s) => ({ s, p: s.points.find((q) => q.t === ht) }))
+              .map((s) => ({ s, p: atOrBefore(s.points, ht) }))
               .filter((r) => r.p)
               .sort((a, b) => b.p!.v - a.p!.v)
               .map(({ s, p }) => (

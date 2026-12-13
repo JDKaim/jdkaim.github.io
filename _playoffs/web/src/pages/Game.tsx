@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
 import { GameStatus, Headshot, LineChart, Section, ShareButton, SplitBar, StatusPill, TeamLogo } from '../components';
-import { espnTotal, pct, pctRest, playerHref, pts, teamMap, useWeekArchive, weekLabel, type HistoryPoint, type LeagueState, type Matchup, type WeekArchive } from '../lib';
+import { espnTotal, pastV, pct, pctRest, playerHref, pts, teamMap, useWeekArchive, weekLabel, type HistoryPoint, type LeagueState, type Matchup, type WeekArchive } from '../lib';
 import { LineupHelper } from './Lineup';
 import type { NflGame, PlayerLine, SwingEvent, TeamBox } from '../../../server/src/types';
 import { RootingPanel } from './Rooting';
 import { nflGameFor } from './Nfl';
+import { loadPlays } from './GameView';
+import type { GamePlay } from '../../../server/src/types';
 
 interface Replay { week: number; windows: [number, number][]; points: { t: number; games: Record<string, number> }[]; events: SwingEvent[] }
 const replays = new Map<number, Promise<Replay | null>>();
@@ -78,6 +80,8 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
           </div>
         )}
       </div>
+
+      <PointsChart s={s} m={m} a={a.id} b={b.id} names={[a.name, b.name]} past={past} windows={replayed ? replay!.windows : s.gameWindows} />
 
       {wp.length > 1 && (
         <Section title="Win probability" sub={[replayed ? 'Replayed after the fact from NFL play-by-play, every 10 minutes; points are spread through each game where the play-by-play was incomplete.' : '', swings.length ? 'Numbered points mark the biggest swings and the player behind each one.' : ''].filter(Boolean).join(' ') || undefined}>
@@ -247,6 +251,82 @@ function Bench({ box, name, week }: { box: TeamBox; name: string; week?: number 
           </div>
         ))}
       </div>
+    </Section>
+  );
+}
+
+/**
+ * Each team's starters' points through the week, play by play (from the same plays as the player pages), with
+ * touchdowns and other big plays marked. Points the plays don't carry (a D/ST's points allowed, stat corrections)
+ * are added when that player's NFL game ends.
+ */
+function PointsChart({ s, m, a, b, names, past, windows }: { s: LeagueState; m: Matchup; a: number; b: number; names: [string, string]; past?: WeekArchive; windows?: [number, number][] }) {
+  const sps = m.scoringPeriods.filter((sp) => (m.boxes?.[a] ?? []).some((x) => x.scoringPeriod === sp));
+  const v = past ? pastV(s) : s.updatedAt;
+  const [plays, setPlays] = useState<Record<number, Record<number, GamePlay[]>> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.all(sps.map((sp) => loadPlays(sp, v).then((x) => [sp, x] as const))).then((l) => alive && setPlays(Object.fromEntries(l)));
+    return () => { alive = false; };
+  }, [sps.join(','), v]);
+  if (!plays) return null;
+  const games = past?.nflGames ?? s.nflGames ?? [];
+  type Ev = { t: number; pts: number; team: number; name: string; play?: GamePlay };
+  const evs: Ev[] = [];
+  for (const team of [a, b]) for (const box of m.boxes?.[team] ?? []) {
+    const all = plays[box.scoringPeriod] ?? {};
+    // When each NFL team's game ended: its players' last play (any rostered player), else kickoff + 3 hours.
+    const endOf = (pro: string) => {
+      let end = 0;
+      for (const [pid, l] of Object.entries(all)) for (const p of l) if (p.wc && (box.starters.concat(box.bench).find((x) => String(x.id) === pid)?.proTeam ?? '') === pro) end = Math.max(end, p.wc);
+      const g = games.find((x) => x.home === pro || x.away === pro);
+      return end || (g ? g.kickoff + 3 * 3600e3 : 0);
+    };
+    for (const p of box.starters) {
+      const l = (all[p.id] ?? []).filter((x) => Number.isFinite(x.wc));
+      let sum = 0;
+      for (const x of l) { evs.push({ t: x.wc!, pts: x.pts ?? 0, team, name: p.name, play: x }); sum += x.pts ?? 0; }
+      const g = games.find((x) => x.home === p.proTeam || x.away === p.proTeam);
+      const final = past || g?.state === 'final';
+      const rest = (p.points ?? 0) - sum;
+      if (final && Math.abs(rest) > 0.05) { const t = Math.max(endOf(p.proTeam), l.at(-1)?.wc ?? 0); if (t) evs.push({ t: t + 1000, pts: rest, team, name: p.name }); }
+    }
+  }
+  if (evs.length < 2) return null;
+  evs.sort((x, y) => x.t - y.t);
+  const t0 = Math.min(evs[0].t - 15 * 60e3, ...(windows ?? []).filter(([s0, s1]) => s1 >= evs[0].t && s0 <= evs[0].t).map(([s0]) => s0));
+  const tot = { [a]: 0, [b]: 0 } as Record<number, number>;
+  const series: Record<number, { t: number; v: number }[]> = { [a]: [{ t: t0, v: 0 }], [b]: [{ t: t0, v: 0 }] };
+  const marks: { t: number; v: number; label: string; color: string; size: number }[] = [];
+  for (const e of evs) {
+    // Steps, not slopes: hold the score until the play, then jump.
+    const prev = series[e.team].at(-1)!;
+    if (prev.t < e.t - 1) series[e.team].push({ t: e.t - 1, v: prev.v });
+    tot[e.team] += e.pts;
+    series[e.team].push({ t: e.t, v: Math.round(tot[e.team] * 100) / 100 });
+    if (e.play && (e.play.td || Math.abs(e.pts) >= 6)) marks.push({ t: e.t, v: tot[e.team], size: Math.abs(e.pts), color: e.team === a ? 'var(--home)' : 'var(--away)',
+      label: `${e.name} ${e.pts >= 0 ? '+' : '\u2212'}${pts(Math.abs(e.pts))}: ${e.play.text.replace(/\s*[A-Z]\.\w+ extra point.*$/, '').slice(0, 120)}` });
+  }
+  for (const tm of [a, b]) if (series[tm].at(-1)!.t < evs.at(-1)!.t) series[tm].push({ t: evs.at(-1)!.t, v: series[tm].at(-1)!.v });
+  const end = past ? undefined : Date.now();
+  if (end && end > evs.at(-1)!.t) for (const tm of [a, b]) series[tm].push({ t: Math.min(end, (windows?.at(-1)?.[1] ?? end)), v: series[tm].at(-1)!.v });
+  // The biggest plays (at most 10) get numbers, in time order.
+  const top = [...marks].sort((x, y) => y.size - x.size).slice(0, 10).sort((x, y) => x.t - y.t);
+  const yMax = Math.max(20, Math.ceil(Math.max(tot[a], tot[b]) / 10) * 10 + 10);
+  return (
+    <Section title="Points through the week" sub="Each team's starters, play by play. Numbered points mark touchdowns and other big plays; a D/ST's points allowed are added when its game ends.">
+      <LineChart series={[{ name: names[0], color: 'var(--home)', points: series[a] }, { name: names[1], color: 'var(--away)', points: series[b] }]}
+        yMax={yMax} format={(x) => pts(x)} markers={top} windows={windows} />
+      {top.length > 0 && (
+        <div class="swings">
+          {top.map((e, i) => (
+            <div class="swing" key={i}>
+              <span class="swing-n" style={{ borderColor: e.color }}>{i + 1}</span>
+              <span class="swing-text"><span class="muted">{new Date(e.t).toLocaleTimeString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>{' '}{e.label}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </Section>
   );
 }

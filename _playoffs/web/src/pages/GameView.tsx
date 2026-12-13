@@ -4,7 +4,7 @@ import { Section } from '../components';
 import type { DefenseGame, GamePlay } from '../../../server/src/types';
 
 const cache = new Map<string, Promise<Record<number, GamePlay[]>>>();
-function loadPlays(sp: number, v: number) {
+export function loadPlays(sp: number, v: number) {
   const key = `${sp}:${v}`;
   if (!cache.has(key)) {
     for (const k of cache.keys()) if (k.startsWith(`${sp}:`)) cache.delete(k);
