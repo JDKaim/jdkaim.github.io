@@ -870,3 +870,8 @@ a.rowl:hover { background: var(--card-2); }
 .star-btn.on { background: var(--you); border-color: var(--you); color: #062312; }
 .verdict { background: var(--card); border-left: 3px solid var(--text); border-radius: 8px; padding: 12px 14px; margin: 14px 0 4px; font-size: 15px; line-height: 1.5; color: var(--text-2); max-width: 760px; }
 .verdict b { color: var(--text); display: block; font: 700 20px 'Barlow Condensed', sans-serif; margin-bottom: 2px; }
+.wi-sticky { position: sticky; top: 64px; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; width: 100%; margin: 8px 0 14px; padding: 10px 14px; background: var(--card-2); border: 1.5px solid var(--ink); border-radius: 10px; color: var(--text); font: 500 14px Barlow, sans-serif; text-align: left; cursor: pointer; }
+.wi-sticky-h { color: var(--text-2); font-weight: 600; width: 100%; font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; }
+.wi-sticky b { font-weight: 700; } .wi-sticky i { font-style: normal; color: var(--text-2); } .wi-sticky i.dn { color: var(--bad); }
+.wi-sticky-more { margin-left: auto; font-weight: 600; }
+@media (max-width: 899px) { .wi-sticky { top: 58px; } }

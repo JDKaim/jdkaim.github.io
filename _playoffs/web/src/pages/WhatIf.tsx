@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Section, TeamLogo } from '../components';
-import { dataUrl, pct, teamMap, weekLabel, type LeagueState, type Team } from '../lib';
+import { dataUrl, pct, shortName, teamMap, useFollow, weekLabel, type LeagueState, type Team } from '../lib';
 
 type Scenario = { ids: number[]; period: number; runs: Uint32Array; toilet: Uint8Array | null };
 
@@ -88,6 +88,7 @@ function buildGames(s: LeagueState) {
 
 export function WhatIf({ s }: { s: LeagueState }) {
   const teams = teamMap(s);
+  const you = useFollow();
   const sc = useScenario(s.updatedAt);
   const cur = s.currentMatchupPeriod;
   const [picks, setPicksRaw] = useState<Picks>({});
@@ -288,6 +289,20 @@ export function WhatIf({ s }: { s: LeagueState }) {
         <p class="lead">Tap the winner of any game and the next round fills in. Odds below come from the same {s.sim.runs.toLocaleString()} simulated postseasons, keeping only the ones where your picks came true.</p>
       </div>
 
+      {result && result.n > 0 && nPicks > 0 && (() => {
+        const moves = [...result.rows].filter((r) => r.titleBase > 0).sort((x, y) => (+(y.id === you) - +(x.id === you)) || Math.abs(y.title - y.titleBase) - Math.abs(x.title - x.titleBase)).slice(0, 3);
+        return (
+          <button class="wi-sticky" onClick={() => document.getElementById('wi-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+            <span class="wi-sticky-h">With your {nPicks} pick{nPicks === 1 ? '' : 's'}</span>
+            {moves.map((r) => {
+              const d = Math.round((r.title - r.titleBase) * 100);
+              return <span key={r.id} class={r.id === you ? 'you' : ''}>{shortName(teams.get(r.id))} <b>{r.title === 0 ? 'out' : pct(r.title)}</b>{d !== 0 && <i class={d < 0 ? 'dn' : ''}> {d > 0 ? '▲' : '▼'}{Math.abs(d)}</i>}</span>;
+            })}
+            <span class="wi-sticky-more">All ›</span>
+          </button>
+        );
+      })()}
+
       <Section title="Championship bracket" sub="Seeds 1 and 2 have byes. No reseeding: the 1 seed gets the 4/5 winner.">
         <div class="wi-bracket">
           <div class="wi-col">
@@ -314,6 +329,26 @@ export function WhatIf({ s }: { s: LeagueState }) {
             </div>
           </div>
         </div>
+      </Section>
+
+      <Section id="wi-results" title="Title odds with your picks" sub={result ? (nPicks ? `${result.n.toLocaleString()} of ${result.total.toLocaleString()} simulations match your picks (${pct(result.n / result.total)}).` : 'Tap a winner above and the odds update here.') : 'Loading simulations…'}>
+        {nPicks > 0 && <button class="wi-reset" onClick={() => { setPicks({}); setTbPick(undefined); setTbIn([]); }}>Clear all picks</button>}
+        {result && result.n === 0 && <p class="muted">None of the simulations match these picks. Some combinations can't happen together (for example, two teams that would have to play each other both winning).</p>}
+        {result && result.n > 0 && (
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>Team</th><th class="num">Now</th><th class="num">With picks</th><th class="num">Change</th></tr></thead>
+            <tbody>
+              {result.rows.filter((r) => r.titleBase > 0).sort((a, b) => b.title - a.title).map((r) => (
+                <tr key={r.id}>
+                  <td><span class="team-cell"><TeamLogo team={teams.get(r.id)} size={22} /><span class={r.id === you ? 'you' : ''}>{shortName(teams.get(r.id))}</span></span></td>
+                  <td class="num muted">{pct(r.titleBase)}</td>
+                  <td class="num"><b>{r.title === 0 && r.titleBase > 0 ? <span class="neg">Out</span> : pct(r.title)}</b></td>
+                  <td class="num"><Delta now={r.title} base={r.titleBase} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        )}
       </Section>
 
       <Section title="Consolation ladder" sub="Winners climb, losers slide. After Week 15 the two worst records play for the punishment.">
@@ -369,46 +404,23 @@ export function WhatIf({ s }: { s: LeagueState }) {
           </div>
         </div>
       </Section>
-      <Section title="Odds in this scenario" sub={result ? (nPicks ? `${result.n.toLocaleString()} of ${result.total.toLocaleString()} simulations match your picks (${pct(result.n / result.total)}).` : 'Make some picks above. Changes are shown in percentage points.') : 'Loading simulations…'}>
-        {nPicks > 0 && (
-          <button class="wi-reset" onClick={() => { setPicks({}); setTbPick(undefined); setTbIn([]); }}>Clear all picks</button>
-        )}
-        {result && result.n === 0 && <p class="muted">None of the simulations match these picks. Some combinations can't happen together (for example, two teams that would have to play each other both winning).</p>}
-        {result && result.n > 0 && (
-          <div class="grid-2 tight">
-            <div>
-              <h3 class="subhead">Title odds</h3>
-              <div class="table-wrap"><table class="table">
-                <thead><tr><th>Team</th><th class="num">Odds</th><th class="num">Change</th></tr></thead>
-                <tbody>
-                  {result.rows.filter((r) => r.titleBase > 0).sort((a, b) => b.title - a.title).map((r) => (
-                    <tr key={r.id}>
-                      <td><span class="team-cell"><TeamLogo team={teams.get(r.id)} size={22} /><span>{teams.get(r.id)?.name}</span></span></td>
-                      <td class="num"><b>{pct(r.title)}</b></td>
-                      <td class="num"><Delta now={r.title} base={r.titleBase} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table></div>
-            </div>
-            <div>
-              <h3 class="subhead toilet-sub">Toilet Bowl loss odds</h3>
-              <div class="table-wrap"><table class="table">
-                <thead><tr><th>Team</th><th class="num">Odds</th><th class="num">Change</th></tr></thead>
-                <tbody>
-                  {result.rows.filter((r) => r.tbBase > 0).sort((a, b) => b.tb - a.tb).map((r) => (
-                    <tr key={r.id}>
-                      <td><span class="team-cell"><TeamLogo team={teams.get(r.id)} size={22} /><span>{teams.get(r.id)?.name}</span></span></td>
-                      <td class="num"><b>{pct(r.tb)}</b></td>
-                      <td class="num"><Delta now={r.tb} base={r.tbBase} bad /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table></div>
-            </div>
-          </div>
-        )}
-      </Section>
+      {result && result.n > 0 && (
+        <Section title="Toilet Bowl odds with your picks" sub="Chance to lose the Toilet Bowl.">
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>Team</th><th class="num">Now</th><th class="num">With picks</th><th class="num">Change</th></tr></thead>
+            <tbody>
+              {result.rows.filter((r) => r.tbBase > 0).sort((a, b) => b.tb - a.tb).map((r) => (
+                <tr key={r.id}>
+                  <td><span class="team-cell"><TeamLogo team={teams.get(r.id)} size={22} /><span class={r.id === you ? 'you' : ''}>{shortName(teams.get(r.id))}</span></span></td>
+                  <td class="num muted">{pct(r.tbBase)}</td>
+                  <td class="num"><b>{pct(r.tb)}</b></td>
+                  <td class="num"><Delta now={r.tb} base={r.tbBase} bad /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        </Section>
+      )}
     </>
   );
 }
