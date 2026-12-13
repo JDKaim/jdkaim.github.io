@@ -1,5 +1,5 @@
 # Builds and deploys www.jdkaim.com: the Jekyll site, plus the Lunch Lads Playoffs app at /playoffs
-# (source in _playoffs/). Runs on every push to master, by hand, and every 5 minutes; scheduled runs only publish
+# (source in _playoffs/). Runs on every push to master, by hand, and every 5 minutes (cron-job.org workflow_dispatch with timer=true); scheduled runs only publish
 # during NFL game windows, hourly otherwise, and daily once the season is decided (see _playoffs/scripts/gate.mjs).
 # Requires Settings -> Pages -> Source: GitHub Actions.
 name: Build and deploy site
