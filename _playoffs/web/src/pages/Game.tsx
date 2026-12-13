@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import { GameStatus, Headshot, LineChart, Section, ShareButton, SplitBar, StatusPill, TeamLogo } from '../components';
+import { kickoff, shortName, useFollow } from '../lib';
+import { RootByGame, weekBaseline } from '../parts';
 import { espnTotal, pastV, pct, pctRest, playerHref, pts, teamMap, useWeekArchive, weekLabel, type HistoryPoint, type LeagueState, type Matchup, type WeekArchive } from '../lib';
 import { LineupHelper } from './Lineup';
 import type { NflGame, PlayerLine, SwingEvent, TeamBox } from '../../../server/src/types';
-import { RootingPanel } from './Rooting';
 import { nflGameFor } from './Nfl';
 import { loadPlays } from './GameView';
 import type { GamePlay } from '../../../server/src/types';
@@ -40,12 +41,15 @@ export function Game({ s, history, id, week }: { s: LeagueState; history: Histor
 function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoint[]; m: Matchup; past?: WeekArchive }) {
   const teams = teamMap(s);
   const [tab, setTab] = useState<number | null>(null);
+  const you = useFollow();
+  const [rootPick, setRootFor] = useState<number | null>(null);
   const replay = useReplay(past?.week);
   if (m.awayId == null) return <p class="muted">Game not found. <a href="#/">Back home</a></p>;
   const nflFor = (p: PlayerLine, sp: number) => (past ? null : nflGameFor(s, p, sp));
   const wk = past?.week;
   const a = teams.get(m.homeId)!;
   const b = teams.get(m.awayId)!;
+  const rootFor = rootPick ?? (you === b.id ? b.id : a.id);
   const p = m.homeWinProb ?? 0.5;
   const boxesA = m.boxes?.[a.id] ?? [];
   const boxesB = m.boxes?.[b.id] ?? [];
@@ -75,53 +79,13 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
         {m.homeWinProb != null && (
           <div class="gh-prob">
             <span><b>{pct(p)}</b> win</span>
-            <SplitBar left={p} />
+            <SplitBar left={p} leftColor={a.id === you ? 'var(--you)' : p >= 0.5 ? 'var(--text)' : 'var(--card-3)'} rightColor={b.id === you ? 'var(--you)' : p < 0.5 ? 'var(--text)' : 'var(--card-3)'} />
             <span>win <b>{pctRest(p)}</b></span>
           </div>
         )}
       </div>
 
-      <PointsChart s={s} m={m} a={a.id} b={b.id} names={[a.name, b.name]} past={past} windows={replayed ? replay!.windows : s.gameWindows} />
-
-      {wp.length > 1 && (
-        <Section title="Win probability" sub={[replayed ? 'Replayed after the fact from NFL play-by-play, every 10 minutes; points are spread through each game where the play-by-play was incomplete.' : '', swings.length ? 'Numbered points mark the biggest swings and the player behind each one.' : ''].filter(Boolean).join(' ') || undefined}>
-          <LineChart
-            series={[{ name: a.name, color: 'var(--home)', points: wp }, { name: b.name, color: 'var(--away)', points: wp.map((x) => ({ t: x.t, v: 1 - x.v })) }]}
-            markers={swings.map((e) => (e.delta >= 0 ? { t: e.t, v: e.wp, label: swingText(e), color: 'var(--home)' } : { t: e.t, v: 1 - e.wp, label: swingText(e), color: 'var(--away)' }))}
-            windows={replayed ? replay!.windows : s.gameWindows}
-          />
-          {swings.length > 0 && (
-            <div class="swings">
-              {swings.map((e, i) => {
-                const gain = e.teamId === a.id ? e.delta : -e.delta;
-                return (
-                  <div class="swing" key={i}>
-                    <span class="swing-n" style={{ borderColor: e.delta >= 0 ? 'var(--home)' : 'var(--away)' }}>{i + 1}</span>
-                    <span class="swing-text">
-                      <span class="muted">{new Date(e.t).toLocaleTimeString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>{' '}
-                      <b>{e.name}</b> {e.points >= 0 ? '+' : '−'}{pts(Math.abs(e.points))} pts → {teams.get(e.teamId)?.name} <span class={gain >= 0 ? 'up' : 'down'}>{gain >= 0 ? '+' : '−'}{Math.round(Math.abs(gain) * 100)}%</span>
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Section>
-      )}
-
-      {m.status !== 'final' && (s.lineups ?? []).some((x) => x.matchupId === m.id) && (
-        <div class="grid-2 tight">
-          <LineupHelper s={s} teamId={a.id} matchupId={m.id} />
-          <LineupHelper s={s} teamId={b.id} matchupId={m.id} />
-        </div>
-      )}
-
-      {m.status !== 'final' && (
-        <div class="grid-2 tight">
-          <RootingPanel s={s} teamId={a.id} />
-          <RootingPanel s={s} teamId={b.id} />
-        </div>
-      )}
+      {!past && m.status !== 'final' && <Stake s={s} history={history} m={m} ids={[a.id, b.id]} />}
 
       {periods.length > 1 && (
         <div class="tabs">
@@ -131,7 +95,7 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
 
       {boxA && boxB ? (
         <>
-          <Section title="Lineups" sub={past ? "Each player's fantasy points, with ESPN's projection from before the game and how far above or below it he finished." : m.status === 'upcoming' ? "Each player shows ESPN's projection and ours (ESPN's adjusted for the betting line, plus recent form for QBs and defenses). Team totals use each manager's lineup as set." : "Each player shows ESPN's pregame projection and ours. Live team totals add each starter's expected rest of game to points already scored: ESPN's as the unplayed share of its projection, ours from the live simulation (time left, workload and the score)."}>
+          <Section title="Lineups" sub={past ? "Fantasy points, with the pregame projection and how far above or below it each player finished." : "Points so far, with our projection (proj) and ESPN's. Tap a player for his outlook."}>
             <div class="lineup">
               <div class="lu-head">
                 <span><TeamLogo team={a} size={24} /><b>{a.name}</b></span>
@@ -169,13 +133,57 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
       ) : (
         <p class="muted">Lineups appear here once the week begins.</p>
       )}
+      {!past && m.status !== 'final' && (s.sim.players ?? []).length > 0 && (
+        <Section title="Who to root for" sub="Grouped by NFL game. How much a big game from each player (beating his projection) moves the team's chance to win.">
+          <div class="seg">
+            {[a, b].map((t) => <button key={t.id} class={rootFor === t.id ? 'on' : ''} onClick={() => setRootFor(t.id)}><TeamLogo team={t} size={24} /><span>{shortName(t)} fan</span></button>)}
+          </div>
+          <RootByGame s={s} teamId={rootFor} limit={10} />
+        </Section>
+      )}
+
+      <PointsChart s={s} m={m} a={a.id} b={b.id} names={[a.name, b.name]} past={past} windows={replayed ? replay!.windows : s.gameWindows} />
+
+      {wp.length > 1 && (
+        <Section title="Win probability" sub={[replayed ? 'Replayed after the fact from NFL play-by-play, every 10 minutes; points are spread through each game where the play-by-play was incomplete.' : '', swings.length ? 'Numbered points mark the biggest swings and the player behind each one.' : ''].filter(Boolean).join(' ') || undefined}>
+          <LineChart
+            series={[{ name: a.name, color: 'var(--home)', points: wp }, { name: b.name, color: 'var(--away)', points: wp.map((x) => ({ t: x.t, v: 1 - x.v })) }]}
+            markers={swings.map((e) => (e.delta >= 0 ? { t: e.t, v: e.wp, label: swingText(e), color: 'var(--home)' } : { t: e.t, v: 1 - e.wp, label: swingText(e), color: 'var(--away)' }))}
+            windows={replayed ? replay!.windows : s.gameWindows}
+          />
+          {swings.length > 0 && (
+            <div class="swings">
+              {swings.map((e, i) => {
+                const gain = e.teamId === a.id ? e.delta : -e.delta;
+                return (
+                  <div class="swing" key={i}>
+                    <span class="swing-n" style={{ borderColor: e.delta >= 0 ? 'var(--home)' : 'var(--away)' }}>{i + 1}</span>
+                    <span class="swing-text">
+                      <span class="muted">{kickoff(e.t)}</span>{' '}
+                      <b>{e.name}</b> {e.points >= 0 ? '+' : '−'}{pts(Math.abs(e.points))} pts → {teams.get(e.teamId)?.name} <span class={gain >= 0 ? 'up' : 'down'}>{gain >= 0 ? '+' : '−'}{Math.round(Math.abs(gain) * 100)}%</span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Section>
+      )}
+
+      {m.status !== 'final' && (s.lineups ?? []).some((x) => x.matchupId === m.id) && (
+        <div class="grid-2 tight">
+          <LineupHelper s={s} teamId={a.id} matchupId={m.id} />
+          <LineupHelper s={s} teamId={b.id} matchupId={m.id} />
+        </div>
+      )}
+
     </>
   );
 }
 
 function TotalProj({ box }: { box: TeamBox }) {
   if (box.starters.every((p) => p.game.state === 'final' || p.game.state === 'bye' || p.game.state === 'none')) return null;
-  return <span class="lu-proj">{box.ourProjected != null && <span class="ours small">ours {pts(box.ourProjected)}</span>}<span class="muted small">ESPN {pts(box.projected)}</span></span>;
+  return <span class="lu-proj">{box.ourProjected != null && <span class="small">Projected {pts(box.ourProjected)}</span>}<span class="muted small">ESPN {pts(box.projected)}</span></span>;
 }
 
 /** rec: a past week's record after that week (null if unknown); undefined for this week (seed and record now). */
@@ -186,7 +194,7 @@ function TeamSide({ team, pts: score, proj, espn, won, status, right, rec }: { t
       <div class="gh-name">{team.name}</div>
       <div class="gh-meta">{rec === undefined ? `#${team.seed} seed · ${team.wins}-${team.losses}` : rec ? `${rec[0]}-${rec[1]}${rec[2] ? `-${rec[2]}` : ''} after this week` : ''}</div>
       <div class="gh-score">{status === 'upcoming' ? pts(proj) : pts(score)}</div>
-      {status !== 'final' && <div class="gh-meta">{status === 'upcoming' ? <span class="ours">our projection</span> : <span class="ours">ours {pts(proj)}</span>}</div>}
+      {status !== 'final' && <div class="gh-meta">{status === 'upcoming' ? <span>projected</span> : <span>Projected {pts(proj)}</span>}</div>}
       {status !== 'final' && espn != null && <div class="gh-meta">ESPN {pts(espn)}</div>}
     </a>
   );
@@ -204,7 +212,7 @@ function PlayerCell({ p, nfl, right, week }: { p: PlayerLine; nfl: NflGame | nul
       </div>
       <div class="pc-pts">
         <div class="pc-score">{p.game.state === 'pre' ? '–' : pts(p.points)}</div>
-        {p.ours != null && <div class="pc-meta ours">ours {pts(p.ours)}</div>}
+        {p.ours != null && <div class="pc-meta">proj {pts(p.ours)}</div>}
         <div class="pc-meta">ESPN {pts(p.projected)}</div>
         {delta != null && <div class={`delta ${delta >= 0 ? 'up' : 'down'}`}>{delta >= 0 ? '+' : '−'}{pts(Math.abs(delta))}</div>}
       </div>
@@ -247,7 +255,7 @@ function Bench({ box, name, week }: { box: TeamBox; name: string; week?: number 
               <div class="pc-name">{p.slot === 'IR' ? p.name : <a class="pl-link" href={playerHref(p.id, week)}>{p.name}</a>}{p.slot === 'IR' && <span class="inj">IR</span>}{p.played === false && p.slot !== 'IR' && <span class="inj dnp" title="Didn't play in his NFL game">DNP</span>}</div>
               <div class="pc-meta">{p.pos} · {p.proTeam}</div>
             </div>
-            <div class="pc-score sm">{p.game.state === 'bye' || p.game.state === 'none' ? <span class="muted">{p.game.state === 'bye' ? 'BYE' : '–'}</span> : p.game.state === 'pre' ? <span class="bench-proj">{p.ours != null && <span class="ours">ours {pts(p.ours)} · </span>}<span class="muted">ESPN</span> {pts(p.projected)}</span> : pts(p.points)}</div>
+            <div class="pc-score sm">{p.game.state === 'bye' || p.game.state === 'none' ? <span class="muted">{p.game.state === 'bye' ? 'BYE' : '–'}</span> : p.game.state === 'pre' ? <span class="bench-proj">{p.ours != null && <span>proj {pts(p.ours)} · </span>}<span class="muted">ESPN</span> {pts(p.projected)}</span> : pts(p.points)}</div>
           </div>
         ))}
       </div>
@@ -322,11 +330,54 @@ function PointsChart({ s, m, a, b, names, past, windows }: { s: LeagueState; m: 
           {top.map((e, i) => (
             <div class="swing" key={i}>
               <span class="swing-n" style={{ borderColor: e.color }}>{i + 1}</span>
-              <span class="swing-text"><span class="muted">{new Date(e.t).toLocaleTimeString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>{' '}{e.label}</span>
+              <span class="swing-text"><span class="muted">{kickoff(e.t)}</span>{' '}{e.label}</span>
             </div>
           ))}
         </div>
       )}
     </Section>
+  );
+}
+
+/** What winning or losing this game means: the next round and the title (or Toilet Bowl) odds either way. */
+function Stake({ s, history, m, ids }: { s: LeagueState; history: HistoryPoint[]; m: Matchup; ids: number[] }) {
+  const teams = teamMap(s);
+  const base = weekBaseline(s, history);
+  const rows = ids.map((id) => {
+    const t = teams.get(id)!, o = s.sim.teams.find((x) => x.teamId === id);
+    if (!o) return null;
+    if (m.bracket === 'winners') {
+      const d = base ? Math.round((o.title - (base.p.title[id] ?? o.title)) * 100) : 0;
+      const next = m.matchupPeriod === 14 ? 'the semifinal' : m.matchupPeriod === 15 ? 'the championship' : 'the title';
+      return (
+        <div class="stake-row" key={id}>
+          <TeamLogo team={t} size={36} />
+          <div>
+            <b>{t.name}</b>
+            <span>Win: {m.label === 'Championship' ? 'the title' : <>into {next}{o.winNext != null ? <>, title odds rise to <b class="num">{pct(o.winNext)}</b></> : null}</>} · Lose: out of the title race</span>
+            <span>Title odds now {pct(o.title)} {base && <i class={d < 0 ? 'dn' : ''}>({d === 0 ? `no change since ${base.day}` : `${d > 0 ? '▲' : '▼'}${Math.abs(d)} since ${base.day}`})</i>}</span>
+          </div>
+        </div>
+      );
+    }
+    if (o.toiletIfWinNext != null && o.toiletIfLoseNext != null) {
+      return (
+        <div class="stake-row" key={id}>
+          <TeamLogo team={t} size={36} />
+          <div>
+            <b>{t.name}</b>
+            <span>Chance to lose the Toilet Bowl: {pct(o.toiletLoser)} now · <b class="num">{pct(o.toiletIfWinNext)}</b> with a win · <b class="num">{pct(o.toiletIfLoseNext)}</b> with a loss</span>
+          </div>
+        </div>
+      );
+    }
+    return null;
+  }).filter(Boolean);
+  if (!rows.length) return null;
+  return (
+    <a class="card stake" href={m.bracket === 'winners' ? '#/odds' : '#/toilet'}>
+      <div class="stake-h">What's at stake <span>{m.bracket === 'winners' ? 'Bracket ›' : 'Toilet Bowl ›'}</span></div>
+      {rows}
+    </a>
   );
 }

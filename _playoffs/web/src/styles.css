@@ -21,6 +21,7 @@
   --good: #3DBE7E;
   --bad: #E9A23B;
   --gold: #E8EEF2;
+  --ours: #9EACB8;
   --radius: 10px;
   font-family: Barlow, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
@@ -849,3 +850,17 @@ a.rowl:hover { background: var(--card-2); }
 .rg .rowl .m b { white-space: normal; }
 .live .lead { margin-top: 4px; }
 .grid-2 { gap: 8px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.seg button { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 12px; background: var(--card); border: 1.5px solid var(--line); border-radius: 8px; color: var(--text-2); font: 600 15px Barlow, sans-serif; cursor: pointer; min-width: 0; }
+.seg button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seg button.on { border-color: var(--text); color: var(--text); background: var(--card-2); }
+.seg .logo { border-radius: 50%; }
+.stake { display: block; margin: 12px 0 4px; padding: 4px 0 6px; }
+.stake-h { display: flex; justify-content: space-between; padding: 8px 14px 2px; font: 700 19px 'Barlow Condensed', sans-serif; }
+.stake-h span { font: 600 14px Barlow, sans-serif; }
+.stake-row { display: grid; grid-template-columns: 36px 1fr; gap: 12px; padding: 8px 14px; align-items: start; }
+.stake-row .logo { border-radius: 50%; }
+.stake-row > div > b { display: block; font-weight: 600; }
+.stake-row span { display: block; font-size: 14px; color: var(--text-2); }
+.stake-row span b { color: var(--text); }
+.stake-row i { font-style: normal; } .stake-row i.dn { color: var(--bad); }

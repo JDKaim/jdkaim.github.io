@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Section, ShareButton, TeamLogo } from '../components';
-import { dataUrl, pct, playerHref, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
+import { dataUrl, kickoff, shortName, pct, playerHref, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
 import type { GamePlay, SwingEvent } from '../../../server/src/types';
 
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -59,13 +59,13 @@ function PlayRow({ it, s, play }: { it: Item; s: LeagueState; play: GamePlay | n
           <span class="bp-name" onClick={(ev) => { ev.preventDefault(); location.hash = playerHref(e.playerId); }}>{e.name}</span>
           <span class={`bp-pts ${e.points >= 0 ? 'up' : 'down'}`}>{e.points >= 0 ? '+' : '−'}{pts(Math.abs(e.points))} fantasy pts</span>
           <ShareButton slug={`play-${Math.floor(e.t / 1000)}-${Math.abs(e.playerId)}`} />
-          <span class="muted small bp-time">{new Date(e.t).toLocaleTimeString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+          <span class="muted small bp-time">{kickoff(e.t)}</span>
         </div>
         {play && <div class="bp-play muted small">Q{play.q} {play.clk} · {play.text}</div>}
         <div class="bp-odds">
           <TeamLogo team={team} size={20} />
           <span><b>{team?.name}</b> {oppId != null && <span class="muted">vs {teams.get(oppId)?.name}</span>}</span>
-          <span class="bp-move">win chance {pct(before)} → <b>{pct(after)}</b></span>
+          <span class="bp-move">{after >= before ? 'helps' : 'hurts'} {shortName(team)}: {pct(before)} → <b>{pct(after)}</b> to win</span>
         </div>
       </div>
     </a>

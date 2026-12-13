@@ -9,7 +9,7 @@ function Who({ p }: { p: LineupMovePlayer }) {
   return (
     <span class="lh-who">
       <a class="pl-link" href={playerHref(p.id)}><b>{p.name}</b></a>
-      <span class="muted small"> {p.pos} · <span class="ours">ours {pts(p.ours)}</span>{p.espn != null && <> · ESPN {pts(p.espn)}</>}</span>
+      <span class="muted small"> {p.pos} · <span>proj {pts(p.ours)}</span>{p.espn != null && <> · ESPN {pts(p.espn)}</>}</span>
     </span>
   );
 }

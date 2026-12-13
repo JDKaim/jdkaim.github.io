@@ -111,7 +111,7 @@ function PlayerCard({ p, line, teams }: { p: PlayerImpact; line?: PlayerLine; te
           <div class="nfl-player-pts">
             <b>{line.game.state === 'pre' ? line.projected.toFixed(1) : line.points.toFixed(1)}</b>
             <span class="muted small">{line.game.state === 'pre' ? 'ESPN proj' : `pts · ESPN ${line.projected.toFixed(1)}`}</span>
-            {line.ours != null && <span class="small ours">ours {line.ours.toFixed(1)}</span>}
+            {line.ours != null && <span class="small">proj {line.ours.toFixed(1)}</span>}
           </div>
         )}
       </div>
