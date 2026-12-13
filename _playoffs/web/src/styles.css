@@ -343,11 +343,12 @@ a.bk-slot:hover { background: #222b3b; }
 .stat-strip > div { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
 .stat-strip .stat { font-size: 30px; }
 .results-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
-.res { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+.res { color: inherit; text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
 .res.w { border-top: 3px solid var(--good); }
 .res.l { border-top: 3px solid var(--bad); }
 .res.w .res-wl { color: var(--good); }
 .res.l .res-wl { color: var(--bad); }
+a.res:hover { border-color: var(--accent); }
 .res-wk { font-size: 11px; color: var(--text-2); font-weight: 700; }
 .res-wl { font-weight: 800; }
 .res-score { font-weight: 700; font-size: 14px; }

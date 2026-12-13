@@ -190,7 +190,7 @@ export interface LeagueState {
   liveNow: boolean;
   teams: Team[];
   matchups: Matchup[]; // playoff-era matchups (weeks 14+), real and estimated
-  regularSeason: { week: number; homeId: number; awayId: number; homePoints: number; awayPoints: number }[];
+  regularSeason: { id?: string; week: number; homeId: number; awayId: number; homePoints: number; awayPoints: number }[];
   /** When NFL games are on during the playoffs (merged kickoff-to-final windows, ms), for the charts' time axis. */
   gameWindows?: [number, number][];
   /** NFL games in the scoring period in progress. */

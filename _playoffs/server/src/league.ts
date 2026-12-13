@@ -159,7 +159,7 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
   }
   const regularSeason = schedule
     .filter((m) => m.matchupPeriodId < FIRST_PLAYOFF_PERIOD && m.away)
-    .map((m) => ({ week: m.matchupPeriodId, homeId: m.home.teamId, awayId: m.away.teamId, homePoints: m.home.totalPoints, awayPoints: m.away.totalPoints }));
+    .map((m) => ({ id: `m${m.id}`, week: m.matchupPeriodId, homeId: m.home.teamId, awayId: m.away.teamId, homePoints: m.home.totalPoints, awayPoints: m.away.totalPoints }));
   const regular: Record<number, { wins: number; pf: number }> = {};
   for (const t of teams) regular[t.id] = { wins: 0, pf: 0 };
   for (const g of regularSeason) {

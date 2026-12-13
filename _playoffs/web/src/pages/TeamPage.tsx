@@ -69,13 +69,13 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
             const opp = teams.get(home ? g.awayId : g.homeId);
             const w = mine > theirs;
             return (
-              <div class={`res ${w ? 'w' : 'l'}`} key={g.week} title={`Week ${g.week}: ${pts(mine)}-${pts(theirs)} vs ${opp?.name}`}>
+              <a class={`res ${w ? 'w' : 'l'}`} key={g.week} href={g.id && /^m\d+$/.test(g.id) ? `#/game/${g.id}/${g.week}` : `#/week/${g.week}`} title={`Week ${g.week}: ${pts(mine)}-${pts(theirs)} vs ${opp?.name}`}>
                 <span class="res-wk">W{g.week}</span>
                 <TeamLogo team={opp} size={28} />
                 <span class="res-wl">{w ? 'W' : 'L'}</span>
                 <span class="res-score">{pts(mine)}</span>
                 <span class="muted small">{pts(theirs)}</span>
-              </div>
+              </a>
             );
           })}
         </div>
