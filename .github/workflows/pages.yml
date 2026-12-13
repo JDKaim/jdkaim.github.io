@@ -121,9 +121,25 @@ jobs:
     permissions:
       pages: write
       id-token: write
+      deployments: read
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # GitHub Pages sometimes leaves a deployment stuck "in progress", which blocks every later deploy
+      # (Dec 13: runs kept reporting success while the site stayed frozen). Cancel any recent Pages
+      # deployment that is still unfinished; nothing else can be deploying since runs don't overlap.
+      - name: Clear a stuck Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          for sha in $(gh api "repos/$REPO/deployments?environment=github-pages&per_page=10" --jq '.[].sha' | sort -u); do
+            st=$(gh api "repos/$REPO/pages/deployments/$sha" --jq '.status' 2>/dev/null || true)
+            case "$st" in
+              ""|succeed|deployment_failed|deployment_cancelled|deployment_lost|deployment_content_failed|deployment_perms_error|deployment_attempt_error) ;;
+              *) echo "Cancelling Pages deployment $sha ($st)"; gh api -X POST "repos/$REPO/pages/deployments/$sha/cancel" || true ;;
+            esac
+          done
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
