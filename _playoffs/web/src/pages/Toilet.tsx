@@ -1,10 +1,11 @@
 import { Bar, LineChart, MatchupCard, SERIES, Section, ShareButton, TeamLogo } from '../components';
-import { american, pct, pctRest, pts, teamMap, type HistoryPoint, type LeagueState, type Team } from '../lib';
+import { american, shortName, useFollow, pct, pctRest, pts, teamMap, type HistoryPoint, type LeagueState, type Team } from '../lib';
 import type { PairingOdds } from '../../../server/src/types';
 import { PairRow } from './Odds';
 
 export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[] }) {
   const teams = teamMap(s);
+  const you = useFollow();
   const T = (id: number) => teams.get(id)!;
   const ladder = [...s.teams].filter((t) => t.seed > 6).sort((a, b) => a.seed - b.seed);
   const odds = new Map(s.sim.teams.map((o) => [o.teamId, o]));
@@ -39,8 +40,8 @@ export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[]
   const standings = [...ladder].sort((a, b) => rec.get(b.id)!.w - rec.get(a.id)!.w || rec.get(b.id)!.pf - rec.get(a.id)!.pf);
 
   const series = ranked.slice(0, 5).map((t, i) => ({
-    name: t.name,
-    color: SERIES[(i + 1) % SERIES.length],
+    name: shortName(t),
+    color: t.id === you ? 'var(--you)' : i === 0 ? 'var(--bad)' : ['#9EACB8', '#7D8C98', '#5F6E7A', '#4A5864'][Math.min(3, i - 1)],
     points: history.map((h) => ({ t: h.t, v: h.toilet[t.id] ?? 0 })),
   }));
   const fav = ranked[0];
@@ -50,111 +51,37 @@ export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[]
 
   return (
     <>
-      <div class="hero toilet-hero">
-        <div class="hero-text">
-          <span class="eyebrow">🚽 The Toilet Bowl</span>
-          <div class="share-head"><h1>Race to the bottom</h1><ShareButton slug="toilet" /></div>
-          <p class="lead">
-            Weeks 14–15 are a fixed consolation ladder: winners move up, losers move down. Then the two worst records through Week 15 (points for breaks ties) meet in a two-week aggregate. Lowest combined score takes the punishment.
-          </p>
-        </div>
-        {fav && (
-          <a class="toilet-fav" href={`#/team/${fav.id}`}>
-            <span class="muted small">Most likely to lose</span>
-            <TeamLogo team={fav} size={96} />
-            <b>{fav.name}</b>
-            <span class="toilet-fav-pct">{pct(O(fav.id).toiletLoser)}</span>
-          </a>
-        )}
-      </div>
-
-      {current.length > 0 && (
-        <Section title="This week" sub="Tap a game for the full box score.">
-          <div class="grid-3">{current.map((m) => <MatchupCard key={m.id} m={m} teams={teams} compact />)}</div>
-        </Section>
-      )}
-
-      <Section title="Chance of losing the Toilet Bowl" sub="Rosters, projections and the ladder played out in every simulation">
-        <div class="odds-list">
-          {ranked.map((t) => {
+      <div class="share-head"><h1 class="page-title">{fav ? <>🚽 {shortName(fav)}: {pct(O(fav.id).toiletLoser)} to finish last</> : 'Toilet Bowl'}</h1><ShareButton slug="toilet" /></div>
+      <p class="lead">After the two-week consolation ladder, the two worst records meet in a two-week, total-points Toilet Bowl. The loser takes the punishment.</p>
+      <details class="more-box rules"><summary>How the ladder works</summary>
+        <p class="muted">Weeks 14–15 are a fixed consolation ladder: winners move up, losers move down. Then the two worst records through Week 15 (points for breaks ties) meet in a two-week aggregate. Lowest combined score takes the punishment.</p>
+      </details>
+      <Section title="Chance of losing the Toilet Bowl" sub="And how this week's result moves it.">
+        <div class="flat">
+          {ranked.map((t, i) => {
             const o = O(t.id);
             const r = rec.get(t.id)!;
             return (
-              <a class="odds-row" href={`#/team/${t.id}`} key={t.id}>
-                <TeamLogo team={t} size={40} />
-                <div class="odds-main">
-                  <div class="odds-label"><span>{t.name}</span><b>{pct(o.toiletLoser)}</b></div>
-                  <Bar value={o.toiletLoser} color="var(--toilet)" />
-                  <div class="muted small">{r.w}-{r.l} · {pts(r.pf)} PF · {pct(o.toiletBowl)} to land in the Toilet Bowl</div>
-                </div>
+              <a class="rowl" href={`#/team/${t.id}`} key={t.id}>
+                <span class="rank">{i + 1}</span>
+                <span class="m">
+                  <b class={t.id === you ? 'you' : ''}>{t.name}</b>
+                  <span class={`meter ${i === 0 ? 'bad' : ''}`}><i style={{ width: `${(o.toiletLoser / Math.max(0.01, O(ranked[0].id).toiletLoser)) * 100}%` }} /></span>
+                  <small>{o.toiletIfWinNext != null && o.toiletIfLoseNext != null ? <>win this week: {pct(o.toiletIfWinNext)} · lose: {pct(o.toiletIfLoseNext)}</> : `${r.w}-${r.l}`} · {pct(o.toiletBowl)} to land in it</small>
+                </span>
+                <span class="v num">{pct(o.toiletLoser)}</span>
               </a>
             );
           })}
         </div>
       </Section>
-
-      <Section title="Toilet Bowl loss odds over time">
-        <LineChart windows={s.gameWindows} series={series} yMax={Math.min(1, Math.ceil((Math.max(0.1, ...series.flatMap((x) => x.points.map((p) => p.v))) + 0.05) * 10) / 10)} />
-      </Section>
-
-      <div class="grid-2 tight">
-        <Section title="Toilet Bowl betting board" sub="Fair odds, no house cut">
-          <div class="table-wrap"><table class="table">
-            <thead><tr><th>Team</th><th class="num">Makes it</th><th class="num">Loses it</th></tr></thead>
-            <tbody>
-              {ranked.map((t) => (
-                <tr key={t.id}>
-                  <td><Name id={t.id} /></td>
-                  <td class="num"><b>{american(O(t.id).toiletBowl)}</b><span class="muted sub">{pct(O(t.id).toiletBowl)}</span></td>
-                  <td class="num"><b>{american(O(t.id).toiletLoser)}</b><span class="muted sub">{pct(O(t.id).toiletLoser)}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table></div>
-        </Section>
-
-        <Section title="Worst record watch" sub="Chance of finishing Week 15 with the league's worst record">
-          <div class="odds-list">
-            {[...ranked].sort((a, b) => O(b.id).worstRecord - O(a.id).worstRecord).map((t) => (
-              <div class="odds-row" key={t.id}>
-                <TeamLogo team={t} size={28} />
-                <div class="odds-main">
-                  <div class="odds-label"><span>{t.name}</span><b>{pct(O(t.id).worstRecord)}</b></div>
-                  <Bar value={O(t.id).worstRecord} color="var(--toilet)" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </Section>
-      </div>
-
-      <Section title="Path to the punishment" sub="Chance of losing the Toilet Bowl now, after their next ladder game, and once they're in it">
-          <div class="table-wrap"><table class="table">
-            <thead><tr><th>Team</th><th class="num">Now</th><th class="num">Win next</th><th class="num">Lose next</th><th class="num">In it</th></tr></thead>
-            <tbody>
-              {ranked.map((t) => {
-                const o = O(t.id);
-                return (
-                  <tr key={t.id}>
-                    <td><Name id={t.id} /></td>
-                    <td class="num"><b>{pct(o.toiletLoser)}</b></td>
-                    <td class="num">{pct(o.toiletIfWinNext)}</td>
-                    <td class="num">{pct(o.toiletIfLoseNext)}</td>
-                    <td class="num">{pct(o.toiletIfIn)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table></div>
-        </Section>
-
       <Section title="The ladder" sub="Week 14 results set the Week 15 games. The two worst records afterward go to the Toilet Bowl.">
         <LadderBracket s={s} teams={teams} />
       </Section>
 
-      <Section title="Bottom-six standings" sub="Record and points for through the ladder so far, with each team's chance of finishing dead last">
+      <Section title="Bottom-six standings" sub="Record and points scored so far (points break ties), with each team's chance of finishing dead last">
         <div class="table-wrap"><table class="table">
-          <thead><tr><th>#</th><th>Team</th><th class="num">W-L</th><th class="num">PF</th><th class="num">Worst record</th><th class="num">Toilet Bowl</th></tr></thead>
+          <thead><tr><th>#</th><th>Team</th><th class="num">W-L</th><th class="num">Pts</th><th class="num">Worst record</th><th class="num">Toilet Bowl</th></tr></thead>
           <tbody>
             {standings.map((t, i) => (
               <tr key={t.id} class={i === standings.length - 3 ? 'cutline' : ''}>
@@ -171,7 +98,43 @@ export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[]
         <p class="muted small">Dashed line: the current Toilet Bowl spots.</p>
       </Section>
 
-      <Section title="Win odds, every ladder and Toilet Bowl game" sub="Each possible pairing, with the chance it happens">
+      <Section title="Worst record watch" sub="Chance of finishing Week 15 with the league's worst record">
+          <div class="odds-list">
+            {[...ranked].sort((a, b) => O(b.id).worstRecord - O(a.id).worstRecord).map((t) => (
+              <div class="odds-row" key={t.id}>
+                <TeamLogo team={t} size={28} />
+                <div class="odds-main">
+                  <div class="odds-label"><span>{t.name}</span><b>{pct(O(t.id).worstRecord)}</b></div>
+                  <Bar value={O(t.id).worstRecord} color="var(--toilet)" />
+                </div>
+              </div>
+            ))}
+          </div>
+      </Section>
+      <Section title="Toilet Bowl loss odds over time">
+        <LineChart windows={s.gameWindows} series={series} yMax={Math.min(1, Math.ceil((Math.max(0.1, ...series.flatMap((x) => x.points.map((p) => p.v))) + 0.05) * 10) / 10)} />
+      </Section>
+
+      <Section title="More detail">
+        <details class="more-box"><summary>Betting board</summary>
+        <div>
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>Team</th><th class="num">Makes it</th><th class="num">Loses it</th></tr></thead>
+            <tbody>
+              {ranked.map((t) => (
+                <tr key={t.id}>
+                  <td><Name id={t.id} /></td>
+                  <td class="num"><b>{american(O(t.id).toiletBowl)}</b><span class="muted sub">{pct(O(t.id).toiletBowl)}</span></td>
+                  <td class="num"><b>{american(O(t.id).toiletLoser)}</b><span class="muted sub">{pct(O(t.id).toiletLoser)}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        </div>
+
+        </details>
+        <details class="more-box"><summary>Every possible ladder and Toilet Bowl game</summary>
+      <div>
         {rounds.map(({ key, title }) => {
           const list = s.sim.pairings.filter((p) => p.round === key && p.chance >= 0.01);
           if (!list.length) return null;
@@ -182,9 +145,11 @@ export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[]
             </div>
           );
         })}
-      </Section>
+      </div>
 
-      <Section title="Toilet Bowl opponents" sub="Who each team is likely to face if they land in it, and their chance of escaping">
+        </details>
+        <details class="more-box"><summary>Toilet Bowl opponents</summary>
+      <div>
         <div class="grid-3">
           {ranked.filter((t) => O(t.id).toiletBowl >= 0.005).map((t) => {
             const o = O(t.id);
@@ -207,9 +172,11 @@ export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[]
             );
           })}
         </div>
-      </Section>
+      </div>
 
-      <Section title="Ladder games that matter most" sub="How much each result moves the odds of who loses the Toilet Bowl (100 = decides it)">
+        </details>
+        <details class="more-box"><summary>Ladder games that matter most</summary>
+      <div>
         {lev.map((p) => (
           <div class="lev-row" key={`${p.round}-${p.aId}-${p.bId}`}>
             <div class="odds-label wrap"><span>{T(p.aId).name} v {T(p.bId).name} <span class="muted small">{p.round === 'ladder1' ? 'Week 14' : 'Week 15'}</span></span><b>{p.leverage}</b></div>
@@ -222,6 +189,8 @@ export function Toilet({ s, history }: { s: LeagueState; history: HistoryPoint[]
           <Bar value={1} color="var(--toilet)" />
           <div class="muted small">The punishment rides on it.</div>
         </div>
+      </div>
+        </details>
       </Section>
     </>
   );
