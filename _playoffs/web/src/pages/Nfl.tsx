@@ -52,7 +52,8 @@ function NflStatus({ g }: { g: NflGame }) {
 
 export function NflGames({ s }: { s: LeagueState }) {
   const teams = teamMap(s);
-  const games = s.nflGames ?? [];
+  const order = (g: { state: string }) => (g.state === 'live' ? 0 : g.state === 'final' ? 2 : 1);
+  const games = [...(s.nflGames ?? [])].sort((a, b) => order(a) - order(b));
   if (!games.length || !s.sim.players) return <Empty>No NFL games with fantasy stakes right now. Check back once the next week's lineups are set.</Empty>;
   return (
     <>
@@ -71,7 +72,7 @@ export function NflGames({ s }: { s: LeagueState }) {
               <div class="nfl-card-top"><NflStatus g={g} /></div>
               <Score g={g} />
               <div class="muted small nfl-card-foot">
-                {ps.length ? <>{ps.length} player{ps.length === 1 ? '' : 's'} in lineups{top && swing >= MIN ? <> · biggest: {top.name} ({teams.get(top.fantasyTeamId)?.name}), {signed(swing).slice(1)} swing</> : null}</> : 'No one starts a player in this game'}
+                {ps.length ? <>{ps.length} player{ps.length === 1 ? '' : 's'} in lineups{top && swing >= MIN ? <> · biggest: {top.name} ({teams.get(top.fantasyTeamId)?.name}), {Math.round(swing * 100)}% win-chance swing</> : null}</> : 'No one starts a player in this game'}
               </div>
             </a>
           );

@@ -35,7 +35,7 @@ const Por = ({ v, big }: { v: number; big?: boolean }) => (
 );
 
 /** A D/ST's NFL team from its name ("Vikings D/ST"); the build does the same for the share cards (server/src/share.ts). */
-const NICK: Record<string, string> = {
+export const NICK: Record<string, string> = {
   Cardinals: 'ari', Falcons: 'atl', Ravens: 'bal', Bills: 'buf', Panthers: 'car', Bears: 'chi', Bengals: 'cin', Browns: 'cle', Cowboys: 'dal', Broncos: 'den',
   Lions: 'det', Packers: 'gb', Texans: 'hou', Colts: 'ind', Jaguars: 'jax', Chiefs: 'kc', Raiders: 'lv', Chargers: 'lac', Rams: 'lar', Dolphins: 'mia',
   Vikings: 'min', Patriots: 'ne', Saints: 'no', Giants: 'nyg', Jets: 'nyj', Eagles: 'phi', Steelers: 'pit', '49ers': 'sf', Seahawks: 'sea', Buccaneers: 'tb',

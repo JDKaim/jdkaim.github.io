@@ -889,3 +889,14 @@ a.rowl:hover { background: var(--card-2); }
 .more-box[open] > summary { margin-bottom: 10px; }
 a.u { text-decoration: underline; color: var(--text); }
 .rowl.fo { grid-template-columns: auto auto minmax(0, 1fr) auto; } .rowl.fo .v { display: flex; gap: 8px; align-items: center; font-size: 17px; }
+.detailbar { display: none; }
+@media (max-width: 700px) {
+  .detailbar { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; position: fixed; left: 8px; right: 8px; bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 19; padding: 6px 8px; background: var(--card-2, #16212B); border: 1px solid var(--line); border-radius: 10px; }
+  body:has(.detailbar) .main a.back, body:has(.detailbar) .main .back-row { display: none; }
+  body:has(.detailbar) { padding-bottom: calc(126px + env(safe-area-inset-bottom)); }
+  .db-back { font-weight: 600; color: var(--text); padding: 8px 10px; min-height: 40px; display: flex; align-items: center; }
+  .db-mine { justify-self: center; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--you-bg); color: #fff; font-weight: 700; }
+  .db-mine .logo { border-radius: 50%; }
+  .detailbar .share-btn { min-height: 40px; padding: 0 16px; }
+}
+.bp-shot.dst { object-fit: contain; background: none; border-radius: 0; padding: 4px; }

@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { ago, currentMatchupOf, pct, pts, roundName, setFollow, useFollow, useLeague, useRoute, type LeagueState } from './lib';
-import { TeamLogo } from './components';
+import { ShareButton, TeamLogo } from './components';
 import { useState } from 'preact/hooks';
 import { Odds } from './pages/Odds';
 import { Toilet } from './pages/Toilet';
@@ -118,7 +118,7 @@ function App() {
       <footer class="footer muted small">
         Data from ESPN Fantasy and NFL play-by-play, refreshed every 5 minutes during games and hourly otherwise. Odds are simulations for fun, not financial advice. <a href="#/accuracy">How accurate are we?</a>
       </footer>
-      {s && <PinnedBar s={s} you={you} route={route} where="bottom" />}
+      {s && (DETAIL.has(route[0]) ? <DetailBar s={s} you={you} route={route} /> : <PinnedBar s={s} you={you} route={route} where="bottom" />)}
       {s && picking && <FollowPicker s={s} you={you} close={() => setPicking(false)} />}
       <nav class="tabbar" aria-label="Sections">
         {SECTIONS.map((x) => (
@@ -148,6 +148,33 @@ function PinnedBar({ s, you, route, where }: { s: LeagueState; you: number | nul
       <span class="pn-s num">{m.status === 'upcoming' ? `vs ${opp?.abbrev ?? ''}` : `${pts(my)}–${pts(th)}`}{wp != null && m.status !== 'final' && <small>{pct(wp)} to win</small>}</span>
       <TeamLogo team={opp} size={26} />
     </a>
+  );
+}
+
+const DETAIL = new Set(['game', 'team', 'player']);
+
+/** Phones, on game/team/player pages: one bar with Back, your game's score (when it isn't this page) and Share. */
+function DetailBar({ s, you, route }: { s: LeagueState; you: number | null; route: string[] }) {
+  const [kind, id, wk] = route;
+  const week = wk ? Number(wk) : null;
+  const past = week != null && week < s.currentScoringPeriod;
+  const slug = kind === 'game' ? (past ? `result-${id.toLowerCase()}` : `game-${id}`) : kind === 'team' ? `team-${id}` : `player-${Math.abs(Number(id))}`;
+  const fallback = kind === 'team' ? '#/teams' : past ? `#/week/${week}` : '#/';
+  const back = (e: Event) => { if (history.length > 1) { e.preventDefault(); history.back(); } };
+  const m = currentMatchupOf(s, you);
+  const showMine = m && you != null && m.awayId != null && !(kind === 'game' && id === m.id && !wk) && !(kind === 'team' && Number(id) === you);
+  let mine = null;
+  if (showMine) {
+    const home = m!.homeId === you, my = home ? m!.homePoints : m!.awayPoints, th = home ? m!.awayPoints : m!.homePoints;
+    const me = s.teams.find((t) => t.id === you);
+    mine = <a class="db-mine" href={`#/game/${m!.id}`}><TeamLogo team={me} size={22} /><span class="num">{m!.status === 'upcoming' ? 'Up next' : `${pts(my)}–${pts(th)}`}</span></a>;
+  }
+  return (
+    <div class="detailbar">
+      <a class="db-back" href={fallback} onClick={back}>‹ Back</a>
+      {mine ?? <span />}
+      <ShareButton slug={slug} />
+    </div>
   );
 }
 

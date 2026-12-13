@@ -1,3 +1,4 @@
+import { NICK } from './Season';
 import { useEffect, useState } from 'preact/hooks';
 import { Section, ShareButton, TeamLogo } from '../components';
 import { dataUrl, kickoff, shortName, pct, playerHref, pts, teamMap, weekLabel, type HistoryPoint, type LeagueState } from '../lib';
@@ -53,7 +54,7 @@ function PlayRow({ it, s, play }: { it: Item; s: LeagueState; play: GamePlay | n
   const oppId = m ? (home ? m.awayId : m.homeId) : null;
   return (
     <a class="bp-row" href={m ? `#/game/${m.id}` : '#/'}>
-      <img class="root-shot bp-shot" src={`https://a.espncdn.com/i/headshots/nfl/players/full/${e.playerId}.png`} width={44} height={44} alt="" loading="lazy" onError={(ev) => { (ev.currentTarget as HTMLImageElement).src = BLANK; }} />
+      <img class={`root-shot bp-shot ${/ D\/ST$/.test(e.name) ? 'dst' : ''}`} src={e.playerId < 0 || / D\/ST$/.test(e.name) ? `https://a.espncdn.com/i/teamlogos/nfl/500/${NICK[e.name.replace(/ D\/ST$/, '')] ?? 'nfl'}.png` : `https://a.espncdn.com/i/headshots/nfl/players/full/${e.playerId}.png`} width={44} height={44} alt="" loading="lazy" onError={(ev) => { (ev.currentTarget as HTMLImageElement).src = BLANK; }} />
       <div class="bp-main">
         <div class="bp-head">
           <span class="bp-name" onClick={(ev) => { ev.preventDefault(); location.hash = playerHref(e.playerId); }}>{e.name}</span>
@@ -98,7 +99,6 @@ export function BigPlaysPage({ s, history }: { s: LeagueState; history: HistoryP
   const withEvents = new Set(history.flatMap((h) => (h.events ?? []).map((e) => mpOf.get(e.matchupId))));
   return (
     <>
-      <a class="back" href="#/">← Home</a>
       <div class="page-head">
         <h1>Big plays</h1>
         <p class="lead muted">Every moment a fantasy game's win chance moved 5 percentage points or more between refreshes, and the player (and play) behind it.</p>
