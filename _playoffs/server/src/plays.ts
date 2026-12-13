@@ -47,7 +47,7 @@ interface RawEvent { name: string; team: number; st: Stats; play: Omit<GamePlay,
 
 /** One parsed game: player events, each team's offensive drives, scoring through the game and yards gained. */
 interface ParsedGame {
-  v: 5;
+  v: 6;
   events: RawEvent[];
   drives: (DefenseDrive & { team: number })[];
   /** Score after each scoring play: [share played, home, away]. */
@@ -89,7 +89,14 @@ function toGoal(text: string | undefined, offAbbr: string): number | null {
  * a game is final each player's yards, catches, interceptions and lost fumbles are squared with the box score: the
  * difference goes on his last play of that kind. Names two players on a team share are left alone.
  */
-const BOX: Record<string, Record<string, number>> = { passing: { YDS: 3, INT: 20 }, rushing: { YDS: 24 }, receiving: { REC: 53, YDS: 42 }, fumbles: { FUM: 68, LOST: 72 } };
+const BOX: Record<string, Record<string, number>> = { passing: { YDS: 3, INT: 20, SACKS: 64 }, rushing: { YDS: 24 }, receiving: { REC: 53, YDS: 42 }, fumbles: { FUM: 68, LOST: 72 }, kicking: { XP: 86 } };
+/** Box values: plain numbers, "4-33" (sacks-yards: the count) or "2/3" (made/attempted extra points). */
+const boxNum = (label: string, raw: unknown): Record<number, number> | null => {
+  const t = String(raw ?? '');
+  if (label === 'XP') { const m = t.match(/^(\d+)\/(\d+)$/); return m ? { 86: Number(m[1]), 87: Number(m[2]), 88: Number(m[2]) - Number(m[1]) } : null; }
+  return null;
+};
+
 function reconcile(out: RawEvent[], summary: any) {
   const key = (team: number, first: string, last: string) => `${team}|${first[0]?.toLowerCase()}:${norm(last)}`;
   const evKey = (e: RawEvent) => { const s = splitAbbrev(e.name); return s ? `${e.team}|${s[0][0]}:${s[1]}` : null; };
@@ -105,13 +112,18 @@ function reconcile(out: RawEvent[], summary: any) {
         const k = key(team, first, rest.join(' '));
         const who = seen.get(k) ?? new Set(); who.add(String(a.athlete?.id)); seen.set(k, who);
         const o = official.get(k) ?? {};
-        (cat.labels ?? []).forEach((l: string, i: number) => { const id = map[l]; const v = Number(a.stats?.[i]); if (id != null && Number.isFinite(v)) o[id] = v; });
+        (cat.labels ?? []).forEach((l: string, i: number) => {
+          const id = map[l];
+          if (id == null) return;
+          const v = l === 'XP' ? boxNum(l, a.stats?.[i]) : (() => { const n = Number(l === 'SACKS' ? String(a.stats?.[i] ?? '').split('-')[0] : a.stats?.[i]); return Number.isFinite(n) ? { [id]: n } : null; })();
+          if (v) Object.assign(o, v);
+        });
         official.set(k, o);
       }
     }
   }
   const mine = new Map<string, RawEvent[]>();
-  for (const e of out) { const k = evKey(e); if (k && e.role !== 'defense' && e.role !== 'kicker') mine.set(k, [...(mine.get(k) ?? []), e]); }
+  for (const e of out) { const k = evKey(e); if (k && e.role !== 'defense') mine.set(k, [...(mine.get(k) ?? []), e]); }
   for (const [k, o] of official) {
     const evs = mine.get(k);
     if (!evs?.length || (seen.get(k)?.size ?? 0) > 1) continue;
@@ -121,6 +133,8 @@ function reconcile(out: RawEvent[], summary: any) {
       if (!d || Math.abs(d) > 40) continue; // a big gap means a misread name, not a missed play
       const last = [...evs].reverse().find((e) => e.st[Number(id)] != null) ?? evs[evs.length - 1];
       last.st = { ...last.st, [id]: (last.st[Number(id)] ?? 0) + d };
+      // Keep the play's own yards in step, so totals added up from plays match too.
+      if ((id === '24' || id === '42' || id === '3') && last.st[Number(id)] != null && typeof last.play.yds === 'number') last.play = { ...last.play, yds: last.play.yds + d };
     }
   }
 }
@@ -327,6 +341,9 @@ function parsePlays(summary: any): ParsedGame {
       const lost = !!rec && canon(rec) !== canon(abbrOf.get(team));
       if (lost) flips++;
       if (name) add(name, 'fumble', { 68: 1, ...(lost ? { 72: 1 } : {}) }, { kind: 'fumble' }, team);
+      // An offensive player who forces a fumble after a turnover (tackling the returner) scores a forced fumble.
+      const forcer = seg.match(new RegExp(`^FUMBLES \\((${NAME})\\)`))?.[1];
+      if (forcer && turned % 2) add(forcer, 'fumble', { 106: 1 }, { kind: 'ff' }, off);
     });
   }
   // Drives, by offense: where each started and ended (yards from the end zone the defense protects) and the result.
@@ -353,7 +370,7 @@ function parsePlays(summary: any): ParsedGame {
   }
   const done = comp?.status?.type?.completed === true;
   if (done) reconcile(out, summary);
-  return { v: 5, events: out, drives, scores, home, away, abbr: Object.fromEntries(abbrOf), yards: yardsOf, nonOff, nonOffAt, done };
+  return { v: 6, events: out, drives, scores, home, away, abbr: Object.fromEntries(abbrOf), yards: yardsOf, nonOff, nonOffAt, done };
 }
 
 /**
@@ -374,7 +391,7 @@ export async function buildPlays(
     if (!existsSync(f)) return null;
     try {
       const v = JSON.parse(readFileSync(f, 'utf8'));
-      return v?.v === 5 && Array.isArray(v.events) && Array.isArray(v.scores) && Array.isArray(v.drives) && v.yards && typeof v.yards === 'object' ? v : null;
+      return v?.v === 6 && Array.isArray(v.events) && Array.isArray(v.scores) && Array.isArray(v.drives) && v.yards && typeof v.yards === 'object' ? v : null;
     } catch { return null; }
   };
   // Finished games come from the cache; the rest are fetched together (a few at a time).

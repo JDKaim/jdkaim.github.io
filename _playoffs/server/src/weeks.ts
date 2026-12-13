@@ -8,7 +8,7 @@ import { fetchGameSummary, fetchScoreboard, fetchSettings, type EspnConfig } fro
 import type { DefenseGame, GamePlay, LeagueState, Matchup, NflGame, TeamBox } from './types.js';
 
 /** Bumped when the archive's shape changes, so cached weeks are built again. */
-export const WEEK_V = 4;
+export const WEEK_V = 5;
 
 export interface WeekArchive {
   v: number;
