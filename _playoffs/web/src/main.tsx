@@ -14,6 +14,7 @@ import { BigPlaysPage } from './pages/BigPlays';
 import { Accuracy } from './pages/Accuracy';
 import { Season } from './pages/Season';
 import { WeekPage } from './pages/Week';
+import { Teams } from './pages/Teams';
 import './styles.css';
 
 const MIN = 60_000;
@@ -68,41 +69,98 @@ function App() {
   else if (tab === 'week') body = <WeekPage s={s} week={route[1] ? Number(route[1]) : undefined} />;
   else if (tab === 'player' && route[1]) body = <PlayerPage s={s} id={Number(route[1])} sp={route[2] ? Number(route[2]) : undefined} />;
   else if (tab === 'team' && route[1]) body = <TeamPage s={s} history={history} id={Number(route[1])} />;
+  else if (tab === 'teams') body = <Teams s={s} view={route[1]} />;
   else body = <Home s={s} history={history} />;
+
+  const section = sectionOf(route, s);
+  const chips = CHIPS[section];
+  const chipOn = chips.find((c) => c.match(route))?.href;
 
   return (
     <>
-      <nav class="nav">
-        <a class="brand" href="#/"><img src="favicon.svg" width={28} height={28} alt="" /> <span>Lunch Lads <b>Playoffs</b></span></a>
-        <div class="nav-links">
-          <a href="#/" class={tab === '' ? 'active' : ''}>Home</a>
-          <a href="#/odds" class={tab === 'odds' ? 'active' : ''}>Odds</a>
-          <a href="#/toilet" class={tab === 'toilet' ? 'active' : ''}>Toilet Bowl</a>
-          <a href="#/nfl" class={tab === 'nfl' ? 'active' : ''}>NFL</a>
-          <a href="#/plays" class={tab === 'plays' ? 'active' : ''}>Plays</a>
-          <a href="#/week" class={tab === 'week' || ((tab === 'game' || tab === 'player') && route[2] && Number(route[2]) < s?.currentScoringPeriod!) ? 'active' : ''}>Weeks</a>
-          <a href="#/recap" class={tab === 'recap' ? 'active' : ''}>Recap</a>
-          <a href="#/season" class={tab === 'season' ? 'active' : ''}>Season</a>
-          <a href="#/whatif" class={tab === 'whatif' ? 'active' : ''}>What if</a>
+      <header class="top">
+        <div class="top-in">
+          <a class="brand" href="#/">LUNCH LADS <span>PLAYOFFS</span></a>
+          <nav class="topnav" aria-label="Sections">
+            {SECTIONS.map((x) => <a key={x.key} href={x.href} class={section === x.key ? 'on' : ''}>{x.label}</a>)}
+          </nav>
+          {s && (
+            <div class="top-status" title={new Date(s.updatedAt).toLocaleString()}>
+              {s.liveNow && <span class="live-dot">● Live</span>}
+              <span class="muted st-long">{roundName(s)} · updated {ago(s.updatedAt)}</span><span class="muted st-short">updated {ago(s.updatedAt)}</span>
+            </div>
+          )}
         </div>
-        {s && (
-          <div class="nav-status">
-            {s.liveNow && <span class="pill live sm"><span class="dot" />Live</span>}
-            <span class="muted small" title={new Date(s.updatedAt).toLocaleString()}>{roundName(s)} · updated {ago(s.updatedAt)}</span>
-          </div>
-        )}
-      </nav>
+      </header>
       <main class="main">
         {s && stale(s) && (
           <div class="stale-banner">Live updates are paused: the last successful refresh was {ago(s.updatedAt)}. Odds and scores may be out of date.</div>
         )}
+        {chipOn && (
+          <div class="chips" role="tablist">
+            {chips.map((c) => <a key={c.href} href={c.href} class={c.href === chipOn ? 'on' : ''}>{c.label}</a>)}
+          </div>
+        )}
         {body}
       </main>
       <footer class="footer muted small">
-        Data from ESPN Fantasy, refreshed every few minutes during NFL games and hourly otherwise. Odds are simulations for fun, not financial advice. <a href="#/accuracy">How accurate are we?</a>
+        Data from ESPN Fantasy and NFL play-by-play, refreshed every 5 minutes during games and hourly otherwise. Odds are simulations for fun, not financial advice. <a href="#/accuracy">How accurate are we?</a>
       </footer>
+      <nav class="tabbar" aria-label="Sections">
+        {SECTIONS.map((x) => (
+          <a key={x.key} href={x.href} class={section === x.key ? 'on' : ''}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">{ICON[x.key]}</svg>{x.label}
+          </a>
+        ))}
+      </nav>
     </>
   );
+}
+
+type Section = 'live' | 'race' | 'teams' | 'history';
+const SECTIONS: { key: Section; label: string; href: string }[] = [
+  { key: 'live', label: 'Live', href: '#/' },
+  { key: 'race', label: 'Race', href: '#/odds' },
+  { key: 'teams', label: 'Teams', href: '#/teams' },
+  { key: 'history', label: 'History', href: '#/week' },
+];
+const ICON: Record<Section, preact.JSX.Element> = {
+  live: <><circle cx="12" cy="12" r="3" fill="currentColor" /><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></>,
+  race: <path d="M7 4h10v4a5 5 0 0 1-10 0V4zM4 5h3v2a3 3 0 0 1-3-2zM20 5h-3v2a3 3 0 0 0 3-2zM12 13v4M8 20h8M10 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />,
+  teams: <><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8" /><circle cx="17" cy="9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M15 14.2c3.4-.6 6 1.4 6 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></>,
+  history: <><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6M4 4v4.6h4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /><path d="M12 8v4.5l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></>,
+};
+type Chip = { label: string; href: string; match: (r: string[]) => boolean };
+const CHIPS: Record<Section, Chip[]> = {
+  live: [
+    { label: 'Games', href: '#/', match: (r) => !r[0] },
+    { label: 'Big plays', href: '#/plays', match: (r) => r[0] === 'plays' },
+    { label: 'NFL slate', href: '#/nfl', match: (r) => r[0] === 'nfl' && !r[1] },
+  ],
+  race: [
+    { label: 'Odds', href: '#/odds', match: (r) => r[0] === 'odds' },
+    { label: 'Toilet Bowl', href: '#/toilet', match: (r) => r[0] === 'toilet' },
+    { label: 'What if', href: '#/whatif', match: (r) => r[0] === 'whatif' },
+  ],
+  teams: [
+    { label: 'Cards', href: '#/teams', match: (r) => r[0] === 'teams' && !r[1] },
+    { label: 'Table', href: '#/teams/table', match: (r) => r[0] === 'teams' && r[1] === 'table' },
+  ],
+  history: [
+    { label: 'Weeks', href: '#/week', match: (r) => r[0] === 'week' },
+    { label: 'Recaps', href: '#/recap', match: (r) => r[0] === 'recap' },
+    { label: 'Season review', href: '#/season', match: (r) => r[0] === 'season' },
+    { label: 'Accuracy', href: '#/accuracy', match: (r) => r[0] === 'accuracy' },
+  ],
+};
+/** Which of the four sections a route belongs to; old URLs all keep working and just light up their section. */
+function sectionOf(r: string[], s: LeagueState | null): Section {
+  const t = r[0] ?? '';
+  if (['odds', 'toilet', 'whatif'].includes(t)) return 'race';
+  if (t === 'teams' || t === 'team') return 'teams';
+  if (['week', 'recap', 'season', 'accuracy'].includes(t)) return 'history';
+  if ((t === 'game' || t === 'player') && r[2] && s && Number(r[2]) < s.currentScoringPeriod) return 'history';
+  return 'live';
 }
 
 render(<App />, document.getElementById('app')!);
