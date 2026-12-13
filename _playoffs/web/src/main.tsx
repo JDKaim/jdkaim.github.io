@@ -1,6 +1,8 @@
 import { render } from 'preact';
 import { useEffect } from 'preact/hooks';
-import { ago, roundName, useLeague, useRoute, type LeagueState } from './lib';
+import { ago, currentMatchupOf, pct, pts, roundName, setFollow, useFollow, useLeague, useRoute, type LeagueState } from './lib';
+import { TeamLogo } from './components';
+import { useState } from 'preact/hooks';
 import { Home } from './pages/Home';
 import { Odds } from './pages/Odds';
 import { Toilet } from './pages/Toilet';
@@ -73,6 +75,9 @@ function App() {
   else body = <Home s={s} history={history} />;
 
   const section = sectionOf(route, s);
+  const you = useFollow();
+  const [picking, setPicking] = useState(false);
+  const yourTeam = s?.teams.find((t) => t.id === you);
   const chips = CHIPS[section];
   const chipOn = chips.find((c) => c.match(route))?.href;
 
@@ -90,8 +95,14 @@ function App() {
               <span class="muted st-long">{roundName(s)} · updated {ago(s.updatedAt)}</span><span class="muted st-short">updated {ago(s.updatedAt)}</span>
             </div>
           )}
+          {s && (
+            <button class={`follow ${yourTeam ? 'on' : ''}`} onClick={() => setPicking(true)} aria-label={yourTeam ? `Following ${yourTeam.name}. Change team` : 'Follow a team'}>
+              {yourTeam ? <><TeamLogo team={yourTeam} size={28} /><span class="lbl">Following <b>{yourTeam.name}</b></span></> : <span class="lbl-none">★ Follow a team</span>}
+            </button>
+          )}
         </div>
       </header>
+      {s && <PinnedBar s={s} you={you} route={route} where="top" />}
       <main class="main">
         {s && stale(s) && (
           <div class="stale-banner">Live updates are paused: the last successful refresh was {ago(s.updatedAt)}. Odds and scores may be out of date.</div>
@@ -106,6 +117,8 @@ function App() {
       <footer class="footer muted small">
         Data from ESPN Fantasy and NFL play-by-play, refreshed every 5 minutes during games and hourly otherwise. Odds are simulations for fun, not financial advice. <a href="#/accuracy">How accurate are we?</a>
       </footer>
+      {s && <PinnedBar s={s} you={you} route={route} where="bottom" />}
+      {s && picking && <FollowPicker s={s} you={you} close={() => setPicking(false)} />}
       <nav class="tabbar" aria-label="Sections">
         {SECTIONS.map((x) => (
           <a key={x.key} href={x.href} class={section === x.key ? 'on' : ''}>
@@ -114,6 +127,46 @@ function App() {
         ))}
       </nav>
     </>
+  );
+}
+
+/** The followed team's game, pinned above the tab bar on phones and under the header on desktop. Hidden on that
+ * game's own page and the team's page (they're already showing it), and on desktop Live (the game card is right there). */
+function PinnedBar({ s, you, route, where }: { s: LeagueState; you: number | null; route: string[]; where: 'top' | 'bottom' }) {
+  const m = currentMatchupOf(s, you);
+  if (!m || you == null || m.awayId == null) return null;
+  if ((route[0] === 'game' && route[1] === m.id && !route[2]) || (route[0] === 'team' && Number(route[1]) === you)) return null;
+  const home = m.homeId === you, opp = s.teams.find((t) => t.id === (home ? m.awayId : m.homeId)), me = s.teams.find((t) => t.id === you);
+  const my = home ? m.homePoints : m.awayPoints, th = home ? m.awayPoints : m.homePoints;
+  const wp = m.homeWinProb == null ? null : home ? m.homeWinProb : 1 - m.homeWinProb;
+  const state = m.status === 'final' ? (my > th ? 'Won' : my < th ? 'Lost' : 'Tied') : m.status === 'live' ? 'Live' : 'Up next';
+  return (
+    <a class={`pinned ${where} ${!route[0] ? 'on-live' : ''}`} href={`#/game/${m.id}`}>
+      <TeamLogo team={me} size={30} />
+      <span class="pn-t"><b>{me?.name}</b><span>{m.status === 'live' ? <span class="live-dot">●</span> : null} {state} · {m.label}</span></span>
+      <span class="pn-s num">{m.status === 'upcoming' ? `vs ${opp?.abbrev ?? ''}` : `${pts(my)}–${pts(th)}`}{wp != null && m.status !== 'final' && <small>{pct(wp)} to win</small>}</span>
+      <TeamLogo team={opp} size={26} />
+    </a>
+  );
+}
+
+function FollowPicker({ s, you, close }: { s: LeagueState; you: number | null; close: () => void }) {
+  const pick = (id: number | null) => { setFollow(id); close(); };
+  return (
+    <div class="picker-bg" onClick={close}>
+      <div class="picker" role="dialog" aria-label="Follow a team" onClick={(e) => e.stopPropagation()}>
+        <div class="picker-h"><b>Follow a team</b><button onClick={close} aria-label="Close">✕</button></div>
+        <p class="muted small">Your team's game stays pinned and it's highlighted in green everywhere. Saved on this device only.</p>
+        <div class="picker-list">
+          {[...s.teams].sort((a, b) => a.seed - b.seed).map((t) => (
+            <button key={t.id} class={t.id === you ? 'on' : ''} onClick={() => pick(t.id)}>
+              <TeamLogo team={t} size={30} /><span>{t.name}</span><small class="muted">#{t.seed}</small>
+            </button>
+          ))}
+        </div>
+        {you != null && <button class="picker-none" onClick={() => pick(null)}>Stop following</button>}
+      </div>
+    </div>
   );
 }
 

@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
-import { espnTotal, kickoff, pct, pctRest, pts, type LeagueState, type Matchup, type Team } from './lib';
+import { espnTotal, kickoff, pct, pctRest, pts, useFollow, type LeagueState, type Matchup, type Team } from './lib';
 import type { PlayerLine, TeamBox } from '../../server/src/types';
 
 /** Categorical colors (dark-surface steps), assigned by playoff seed so a team keeps its color everywhere. */
@@ -21,8 +21,10 @@ export function TeamLogo({ team, size = 40 }: { team?: Team; size?: number }) {
 }
 
 export function TeamName({ team, link = true }: { team?: Team; link?: boolean }) {
+  const you = useFollow();
   if (!team) return <span class="muted">TBD</span>;
-  return link ? <a class="team-link" href={`#/team/${team.id}`}>{team.name}</a> : <span>{team.name}</span>;
+  const cls = team.id === you ? 'you' : '';
+  return link ? <a class={`team-link ${cls}`} href={`#/team/${team.id}`}>{team.name}</a> : <span class={cls}>{team.name}</span>;
 }
 
 export function Headshot({ p, size = 44 }: { p: PlayerLine; size?: number }) {

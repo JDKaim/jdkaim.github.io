@@ -166,3 +166,27 @@ export function usePlayerWeeks(s: LeagueState) {
 }
 /** The archive version, for loading a past week's plays. */
 export const pastV = archiveV;
+
+/** The team a visitor follows (stored on their device only). Their team is highlighted in green everywhere. */
+const FOLLOW_KEY = 'llp-follow';
+export function getFollow(): number | null {
+  try { const v = Number(localStorage.getItem(FOLLOW_KEY)); return Number.isInteger(v) && v > 0 ? v : null; } catch { return null; }
+}
+export function setFollow(id: number | null) {
+  try { if (id == null) localStorage.removeItem(FOLLOW_KEY); else localStorage.setItem(FOLLOW_KEY, String(id)); } catch { /* private mode */ }
+  dispatchEvent(new Event('llp-follow'));
+}
+export function useFollow(): number | null {
+  const [id, setId] = useState(getFollow);
+  useEffect(() => {
+    const on = () => setId(getFollow());
+    addEventListener('llp-follow', on); addEventListener('storage', on);
+    return () => { removeEventListener('llp-follow', on); removeEventListener('storage', on); };
+  }, []);
+  return id;
+}
+/** The followed team's matchup in the current scoring period, if it has one. */
+export function currentMatchupOf(s: LeagueState, id: number | null): Matchup | undefined {
+  if (id == null) return undefined;
+  return s.matchups.find((m) => m.scoringPeriods.includes(s.currentScoringPeriod) && (m.homeId === id || m.awayId === id));
+}
