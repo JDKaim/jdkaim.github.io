@@ -129,6 +129,8 @@ jobs:
       # GitHub Pages sometimes leaves a deployment stuck "in progress", which blocks every later deploy
       # (Dec 13: runs kept reporting success while the site stayed frozen). Cancel any recent Pages
       # deployment that is still unfinished; nothing else can be deploying since runs don't overlap.
+      # Dec 13 evening: deploys again reported success while the site stayed frozen (23:26-00:15 UTC);
+      # every timer run reuses the commit sha as the Pages deployment id, so a fresh commit was pushed.
       - name: Clear a stuck Pages deployment
         env:
           GH_TOKEN: ${{ github.token }}
