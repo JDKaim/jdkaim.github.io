@@ -923,3 +923,5 @@ a.u { text-decoration: underline; color: var(--text); }
 .pl-x { height: 32px; width: 32px; border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--text-2); cursor: pointer; }
 .pl-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 4px; }
 .pl-sum > div { display: flex; flex-direction: column; } .pl-sum b { font: 700 22px 'Barlow Condensed', sans-serif; }
+button.rowl { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; font: inherit; text-align: left; cursor: pointer; }
+.np-pair.on { background: rgba(232, 238, 242, 0.07); box-shadow: inset 3px 0 0 var(--text); }

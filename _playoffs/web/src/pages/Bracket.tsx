@@ -35,7 +35,7 @@ export function Bracket({ s }: { s: LeagueState }) {
   };
 
   // Semifinal: show the bye team and the possible opponents with their odds of getting there.
-  const Semi = ({ top, from }: { top: Team; from: [Team, Team] }) => {
+  const Semi = ({ top, from, slot }: { top: Team; from: [Team, Team]; slot: string }) => {
     const p = s.sim.pairings.filter((x) => x.round === 'sf' && (x.aId === top.id || x.bId === top.id));
     const opp = from
       .map((t) => ({ t, chance: p.find((x) => x.aId === t.id || x.bId === t.id)?.chance ?? 0 }))
@@ -44,7 +44,7 @@ export function Bracket({ s }: { s: LeagueState }) {
     const m = settled ? real(15, top.id, settled.t.id) : undefined;
     return (
       <div class="bk-game">
-        <div class="bk-title">Semifinal{m && m.status === 'live' && <span class="pill live sm"><span class="dot" />Live</span>}</div>
+        <div class="bk-title">{m ? 'Semifinal' : <a class="u" href={`#/next/${slot}`}>Semifinal ›</a>}{m && m.status === 'live' && <span class="pill live sm"><span class="dot" />Live</span>}</div>
         <Slot t={top} prob={odds.get(top.id)?.makeFinal} won={m?.winnerId === top.id} lost={!!settled && m?.winnerId === settled.t.id} />
         {settled ? (
           <Slot t={settled.t} prob={odds.get(settled.t.id)?.makeFinal} won={m?.winnerId === settled.t.id} lost={m?.winnerId === top.id} />
@@ -73,13 +73,13 @@ export function Bracket({ s }: { s: LeagueState }) {
       </div>
       <div class="bk-col">
         <div class="bk-round">Semifinals · Wk 15</div>
-        <Semi top={s1} from={[s4, s5]} />
-        <Semi top={s2} from={[s3, s6]} />
+        <Semi top={s1} from={[s4, s5]} slot="sf-1" />
+        <Semi top={s2} from={[s3, s6]} slot="sf-2" />
       </div>
       <div class="bk-col">
         <div class="bk-round">Championship · Wks 16–17</div>
         <div class="bk-game trophy">
-          <div class="bk-title">🏆 Title odds</div>
+          <div class="bk-title">🏆 Title odds{s.currentMatchupPeriod < 16 && <> · <a class="u" href="#/next/final-1">Championship ›</a></>}</div>
           {finalists.map((o) => (
             <Slot key={o.teamId} t={teams.get(o.teamId)} prob={o.title} />
           ))}

@@ -14,7 +14,7 @@ import { BigPlaysPage } from './pages/BigPlays';
 import { Accuracy } from './pages/Accuracy';
 import { Season } from './pages/Season';
 import { WeekPage } from './pages/Week';
-import { Spreads } from './pages/Spreads';
+import { NextGame, Spreads } from './pages/Spreads';
 import { Teams } from './pages/Teams';
 import { Live } from './pages/Live';
 import { Race } from './pages/Race';
@@ -63,6 +63,7 @@ function App() {
   else if (tab === 'toilet') body = <Toilet s={s} history={history} />;
   else if (tab === 'whatif') body = <WhatIf s={s} />;
   else if (tab === 'spreads') body = <Spreads s={s} />;
+  else if (tab === 'next' && route[1]) body = <NextGame s={s} slotKey={route[1]} />;
   else if (tab === 'plays') body = <BigPlaysPage s={s} history={history} />;
   else if (tab === 'accuracy') body = <Accuracy s={s} />;
   else if (tab === 'season') body = <Season s={s} tab={route[1]} rest={route.slice(2)} />;
@@ -224,7 +225,7 @@ const CHIPS: Record<Section, Chip[]> = {
     { label: 'Title race', href: '#/race', match: (r) => r[0] === 'race' },
     { label: 'Odds', href: '#/odds', match: (r) => r[0] === 'odds' },
     { label: 'Toilet Bowl', href: '#/toilet', match: (r) => r[0] === 'toilet' },
-    { label: 'Spreads', href: '#/spreads', match: (r) => r[0] === 'spreads' },
+    { label: 'Spreads', href: '#/spreads', match: (r) => r[0] === 'spreads' || r[0] === 'next' },
     { label: 'What if', href: '#/whatif', match: (r) => r[0] === 'whatif' },
   ],
   teams: [
@@ -240,7 +241,7 @@ const CHIPS: Record<Section, Chip[]> = {
 /** Which of the four sections a route belongs to; old URLs all keep working and just light up their section. */
 function sectionOf(r: string[], s: LeagueState | null): Section {
   const t = r[0] ?? '';
-  if (['race', 'odds', 'toilet', 'whatif', 'spreads'].includes(t)) return 'race';
+  if (['race', 'odds', 'toilet', 'whatif', 'spreads', 'next'].includes(t)) return 'race';
   if (t === 'teams' || t === 'team') return 'teams';
   if (['week', 'recap', 'season', 'accuracy'].includes(t)) return 'history';
   if ((t === 'game' || t === 'player') && r[2] && s && Number(r[2]) < s.currentScoringPeriod) return 'history';

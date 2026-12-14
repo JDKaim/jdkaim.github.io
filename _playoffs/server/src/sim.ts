@@ -26,8 +26,12 @@ export type SimOutput = SimResult & {
   /** One packed word per run for the what-if page: bits 0-11 = team i won this week, 12-23 = won next week, 24-27 = champion, 28-31 = Toilet Bowl loser. */
   scenario: { ids: number[]; period: number; runs: Uint32Array; toilet: Uint8Array } | null;
   /** Each team's total for the current matchup period in the first `runs` runs (tenths of a point, team-major per run), for the spreads page. */
-  spreads: { ids: number[]; period: number; runs: number; scores: Int16Array } | null;
+  spreads: { ids: number[]; period: number; runs: number; scores: Int16Array; slots: FutureSlot[]; slotTeams: Uint8Array; slotScores: Int16Array } | null;
 };
+
+/** A game in a later matchup period whose teams depend on earlier results (the semifinal against "winner of 4 v 5"). */
+export interface FutureSlot { key: string; round: string; label: string; period: number }
+const clip16 = (x: number) => Math.max(-32000, Math.min(32000, Math.round(x * 10)));
 
 type Round = 'qf' | 'sf' | 'final' | 'third' | 'fifth' | 'ladder1' | 'ladder2' | 'toilet';
 const ROUND_LABEL: Record<Round, string> = {
@@ -99,6 +103,7 @@ export function simulate(plan: SimPlan): SimOutput {
   // that mix games keep the correlations between them (shared NFL games, lineups).
   const spreadRuns = Math.min(runs, 4000);
   const spreadTab = allMps.includes(plan.currentPeriod) ? new Int16Array(spreadRuns * n) : null;
+  let slots: FutureSlot[] | null = null, slotTeams: Uint8Array | null = null, slotScores: Int16Array | null = null;
   const scenarioOk = n <= 12;
   const scenarioRuns = scenarioOk ? new Uint32Array(runs) : null;
   // The two Toilet Bowl teams per run (low nibble, high nibble), so the what-if page can settle tiebreakers.
@@ -117,7 +122,7 @@ export function simulate(plan: SimPlan): SimOutput {
     }
     if (spreadTab && r < spreadRuns) {
       const tab = scoreTab.get(plan.currentPeriod)!;
-      for (let i = 0; i < n; i++) spreadTab[r * n + i] = Math.max(-32000, Math.min(32000, Math.round(tab[i] * 10)));
+      for (let i = 0; i < n; i++) spreadTab[r * n + i] = clip16(tab[i]);
     }
     const score = (id: number, mp: number) => scoreTab.get(mp)![idx.get(id)!];
     const games: { round: Round; p: number; a: number; b: number; aWon: boolean }[] = [];
@@ -159,6 +164,27 @@ export function simulate(plan: SimPlan): SimOutput {
     const worstFirst = (a: number, b: number) => rec.get(a)!.w - rec.get(b)!.w || rec.get(a)!.pf - rec.get(b)!.pf;
     const [tbA, tbB] = [...ladder].sort(worstFirst);
     const [, tbLoser] = play('toilet', periods.final, tbA, tbB);
+
+    // Later games, in the order they were played (the same every run): who met and what each scored.
+    if (spreadTab && r < spreadRuns) {
+      const fut = games.filter((g) => g.p > plan.currentPeriod);
+      if (!slots) {
+        const seen: Record<string, number> = {};
+        slots = fut.map((g) => {
+          const k = (seen[g.round] = (seen[g.round] ?? 0) + 1);
+          return { key: `${g.round}-${k}`, round: g.round, label: ROUND_LABEL[g.round], period: g.p };
+        });
+        slotTeams = new Uint8Array(spreadRuns * slots.length);
+        slotScores = new Int16Array(spreadRuns * slots.length * 2);
+      }
+      fut.forEach((g, k) => {
+        if (k >= slots!.length) return;
+        const o = r * slots!.length + k;
+        slotTeams![o] = (idx.get(g.a)! & 15) | ((idx.get(g.b)! & 15) << 4);
+        slotScores![o * 2] = clip16(score(g.a, g.p));
+        slotScores![o * 2 + 1] = clip16(score(g.b, g.p));
+      });
+    }
 
     // Tally.
     const ci = idx.get(c)!;
@@ -359,5 +385,5 @@ export function simulate(plan: SimPlan): SimOutput {
   const meanScores: Record<string, number> = {};
   for (const [k, v] of meanAcc) meanScores[k] = Math.round((v / runs) * 100) / 100;
   return { runs, ms: Date.now() - t0, teams: odds, pairings, rooting, players, meanScores, scenario: scenarioRuns ? { ids, period: plan.currentPeriod, runs: scenarioRuns, toilet: scenarioToilet! } : null,
-    spreads: spreadTab ? { ids, period: plan.currentPeriod, runs: spreadRuns, scores: spreadTab } : null };
+    spreads: spreadTab ? { ids, period: plan.currentPeriod, runs: spreadRuns, scores: spreadTab, slots: slots ?? [], slotTeams: slotTeams ?? new Uint8Array(0), slotScores: slotScores ?? new Int16Array(0) } : null };
 }
