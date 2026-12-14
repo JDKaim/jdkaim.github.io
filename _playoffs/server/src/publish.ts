@@ -96,6 +96,24 @@ function swings(prev: LeagueState | null, s: LeagueState): SwingEvent[] {
   return events;
 }
 
+/**
+ * Until the Dec 13 D/ST fix (commit cd4d233), ESPN's points-allowed tier moves (a shutout bonus at kickoff, lost as
+ * the opponent scored) were credited to D/STs as big plays. Keeps a pre-fix D/ST swing only if a real defensive play
+ * worth 2+ points happened in that interval. Idempotent; only touches points before the fix.
+ */
+const DST_FIX_AT = Date.UTC(2026, 11, 14, 3, 15);
+function dropTierSwings(history: HistoryPoint[], plays: Record<number, { role?: string; pts?: number; wc?: number }[]> | null | undefined) {
+  if (!plays) return;
+  for (let i = 0; i < history.length; i++) {
+    const h = history[i];
+    if (!h.events || h.t >= DST_FIX_AT) continue;
+    const from = history[i - 1]?.t ?? 0;
+    h.events = h.events.filter((e) => !/ D\/ST$/.test(e.name)
+      || (plays[e.playerId] ?? []).some((x) => x.role === 'defense' && (x.pts ?? 0) >= 2 && (x.wc ?? 0) > from && (x.wc ?? 0) <= h.t));
+    if (!h.events.length) delete h.events;
+  }
+}
+
 /** Appends this poll to the odds history unless nothing moved (quiet weekdays), keeping the file small. */
 function record(history: HistoryPoint[], s: LeagueState, prev: LeagueState | null): HistoryPoint[] {
   const pt: HistoryPoint = { t: s.updatedAt, title: {}, toilet: {}, games: {} };
@@ -196,6 +214,7 @@ async function main() {
   const s = await buildState(cfg, store);
   staticLogos(s);
   history = record(history!, s, prev);
+  dropTierSwings(history, store.plays?.byPlayer as any);
   console.log(`poll ok in ${Date.now() - t0}ms (sim ${s.sim.ms}ms, ${s.sim.runs} runs)`);
 
   // Once the title and the Toilet Bowl are decided the final week is finished too, even though ESPN's week

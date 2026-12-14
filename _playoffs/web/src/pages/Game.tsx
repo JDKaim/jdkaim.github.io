@@ -17,7 +17,7 @@ function useReplay(week: number | undefined) {
   useEffect(() => {
     setR(null);
     if (week == null || !Number.isInteger(week) || week < 1 || week > 13) return;
-    if (!replays.has(week)) replays.set(week, fetch(`wp/week-${week}.json?v=4`).then((x) => (x.ok ? x.json() : null)).catch(() => null).then((x) => { if (!x) replays.delete(week); return x; }));
+    if (!replays.has(week)) replays.set(week, fetch(`wp/week-${week}.json?v=5`).then((x) => (x.ok ? x.json() : null)).catch(() => null).then((x) => { if (!x) replays.delete(week); return x; }));
     let alive = true;
     replays.get(week)!.then((x) => alive && setR(x && x.week === week && Array.isArray(x.points) && Array.isArray(x.events) ? x : null));
     return () => { alive = false; };
