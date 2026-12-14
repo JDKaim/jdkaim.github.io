@@ -57,6 +57,8 @@ jobs:
     permissions:
       contents: read
       pages: read # configure-pages reads the Pages site settings (GET only)
+    outputs:
+      updated: ${{ steps.stamp.outputs.updated }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,6 +112,10 @@ jobs:
         # The Jekyll step runs in a container as root, so _site belongs to root.
         run: sudo cp -r _playoffs/dist/web _site/playoffs
 
+      - name: Note this build's data timestamp
+        id: stamp
+        run: echo "updated=$(node -p "require('./_playoffs/dist/web/data/state.json').updatedAt")" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
@@ -148,3 +154,17 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
           timeout: 1200000 # 20 min; GitHub Pages deploys can stall for several minutes (Dec 13 incident)
+      # deploy-pages can report success while the site stays frozen (Dec 13, 23:26-00:16 UTC), so check that the
+      # live data really is this build's. Fails the run (red in Actions) instead of hiding a freeze behind green.
+      - name: Check the live site has this build's data
+        env:
+          WANT: ${{ needs.build.outputs.updated }}
+        run: |
+          [ -n "$WANT" ] || exit 0
+          for i in $(seq 1 18); do
+            got=$(curl -fsS "https://www.jdkaim.com/playoffs/data/state.json?v=$WANT-$i" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{console.log(JSON.parse(d).updatedAt)}catch{console.log('')}})" || true)
+            if [ -n "$got" ] && [ "$got" -ge "$WANT" ] 2>/dev/null; then echo "Live data is current ($got)"; exit 0; fi
+            echo "Live data $got, waiting for $WANT"; sleep 10
+          done
+          echo "::error::Deploy reported success but the live site still serves older data after 3 minutes (GitHub Pages freeze?)"
+          exit 1
