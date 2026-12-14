@@ -113,7 +113,7 @@ function App() {
         )}
         {chipOn && (
           <div class="chips" role="tablist">
-            {chips.map((c) => <a key={c.href} href={c.href} class={c.href === chipOn ? 'on' : ''}>{c.label}</a>)}
+            {chips.map((c) => <a key={c.href} href={c.href} class={c.href === chipOn ? 'on' : ''} ref={(el) => { if (el && c.href === chipOn) { const box = el.parentElement!; box.scrollLeft = Math.max(0, el.offsetLeft - box.offsetLeft - 16); } }}>{c.label}</a>)}
           </div>
         )}
         {body}

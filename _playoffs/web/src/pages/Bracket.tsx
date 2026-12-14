@@ -44,7 +44,7 @@ export function Bracket({ s }: { s: LeagueState }) {
     const m = settled ? real(15, top.id, settled.t.id) : undefined;
     return (
       <div class="bk-game">
-        <div class="bk-title">{m ? 'Semifinal' : <a class="u" href={`#/next/${slot}`}>Semifinal ›</a>}{m && m.status === 'live' && <span class="pill live sm"><span class="dot" />Live</span>}</div>
+        <div class="bk-title">Semifinal {slot.slice(-1)}{m && m.status === 'live' && <span class="pill live sm"><span class="dot" />Live</span>}</div>
         <Slot t={top} prob={odds.get(top.id)?.makeFinal} won={m?.winnerId === top.id} lost={!!settled && m?.winnerId === settled.t.id} />
         {settled ? (
           <Slot t={settled.t} prob={odds.get(settled.t.id)?.makeFinal} won={m?.winnerId === settled.t.id} lost={m?.winnerId === top.id} />
@@ -56,6 +56,7 @@ export function Bracket({ s }: { s: LeagueState }) {
           </div>
         )}
         <div class="bk-foot muted small">{settled ? 'value shown: chance to reach the final' : 'top seed: chance to reach the final · others: chance to get here'}</div>
+        {!m || m.status !== 'final' ? <a class="bk-go" href={`#/next/${slot}`}>Lines &amp; matchups <span>›</span></a> : null}
       </div>
     );
   };
@@ -79,10 +80,11 @@ export function Bracket({ s }: { s: LeagueState }) {
       <div class="bk-col">
         <div class="bk-round">Championship · Wks 16–17</div>
         <div class="bk-game trophy">
-          <div class="bk-title">🏆 Title odds{s.currentMatchupPeriod < 16 && <> · <a class="u" href="#/next/final-1">Championship ›</a></>}</div>
+          <div class="bk-title">🏆 Title odds</div>
           {finalists.map((o) => (
             <Slot key={o.teamId} t={teams.get(o.teamId)} prob={o.title} />
           ))}
+          {s.currentMatchupPeriod < 16 && <a class="bk-go" href="#/next/final-1">Lines &amp; matchups <span>›</span></a>}
         </div>
       </div>
     </div>

@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Section, TeamLogo } from '../components';
-import { american, dataUrl, pct, shortName, teamMap, weekLabel, type LeagueState, type Team } from '../lib';
+import { dataUrl, pct, shortName, teamMap, useFollow, weekLabel, type LeagueState, type Team } from '../lib';
+
+/** Fair American odds to the whole number; EVEN near 50%. */
+function american(p: number): string {
+  if (p <= 0.0005) return 'OFF';
+  if (p >= 0.9995) return 'LOCK';
+  const raw = p >= 0.5 ? (-100 * p) / (1 - p) : (100 * (1 - p)) / p;
+  const r = Math.round(raw);
+  if (Math.abs(r) <= 101) return 'EVEN';
+  return r > 0 ? `+${r.toLocaleString()}` : `\u2212${(-r).toLocaleString()}`;
+}
+const returns = (p: number) => (p > 0 ? `$${(10 / p).toFixed(2)}` : '—');
+const Nm = ({ t, you }: { t?: Team; you: number | null }) => <b class={t && t.id === you ? 'you' : ''}>{shortName(t)}</b>;
 
 // Fair lines from the simulation. spreads.json holds, for the first few thousand runs of the main simulation, every
 // team's total this matchup period plus who met in each later game ("slot") and what they scored. Every price here
@@ -94,7 +106,7 @@ export function Spreads({ s }: { s: LeagueState }) {
       {!ok ? <div class="card muted">No games to price right now.</div> : (
         <>
           <ParlayBar s={s} d={d!} all={all} />
-          {now.map((g) => <LineCard key={g.id} g={g} d={d!} teams={teams} />)}
+          {now.map((g) => { const m = s.matchups.find((x) => x.id === g.id); return <LineCard key={g.id} g={g} d={d!} teams={teams} live={m && m.status === 'live' ? [m.homePoints, m.awayPoints] : undefined} />; })}
           {d!.slots.length > 0 && (
             <Section title="Later games" sub="Lines for every possible matchup, and who's likely to be in each game.">
               <div class="flat">
@@ -136,6 +148,7 @@ export function NextGame({ s, slotKey }: { s: LeagueState; slotKey: string }) {
   const d = useRuns(s.updatedAt);
   const teams = teamMap(s);
   const [pick, setPick] = useState<string | null>(null);
+  const you = useFollow();
   if (d === undefined) return <div class="loading"><div class="spinner" />Loading the simulations…</div>;
   const sl = d?.slots.find((x) => x.key === slotKey);
   if (!d || !sl) return <div class="card muted">This game isn't on the schedule any more. <a href="#/spreads">See the spreads</a>.</div>;
@@ -158,32 +171,32 @@ export function NextGame({ s, slotKey }: { s: LeagueState; slotKey: string }) {
       <div class="share-head"><h1 class="page-title">{g.title}</h1></div>
       <p class="lead">{weekLabel(sl.period)}. Who plays depends on earlier results, so everything here comes from the {R.toLocaleString()} simulated playoffs.</p>
       <ParlayBar s={s} d={d} all={all} />
-      <Section title="Who's likely to be in it" sub="Chance to play in this game, and to play in it and win.">
+      <Section title="Who's likely to be in it" sub={sl.round === 'toilet' ? 'Chance to play in this game, and to play in it and win. The loser finishes last.' : 'Chance to play in this game, and to play in it and win.'}>
         <div class="flat">
           {who.map(([t, e]) => (
             <a class="rowl" key={t} href={`#/team/${t}`}>
               <TeamLogo team={teams.get(t)} size={28} />
-              <span class="m"><b>{teams.get(t)?.name}</b><span class="meter"><i style={{ width: `${(e.in / R) * 100}%` }} /></span><small>plays in it and wins: {pct(e.won / R)}</small></span>
+              <span class="m"><b class={t === you ? 'you' : ''}>{teams.get(t)?.name}</b><span class="meter"><i style={{ width: `${(e.in / R) * 100}%` }} /></span><small>plays in it and wins: {pct(e.won / R)}</small></span>
               <span class="v num">{pct(e.in / R)}</span>
             </a>
           ))}
         </div>
       </Section>
-      <Section title="Possible matchups" sub="Tap one to see its lines below.">
+      <Section title="Possible matchups" sub="How often each pairing happens. Tap one to see its lines below.">
         <div class="flat">
           {pairs.filter((p) => p[2] / R >= 0.002).map(([a, b, c]) => {
-            let aw = 0; for (let r = 0; r < R; r++) { const x = g.at(r); if (x && ((x[0] === a && x[2] > x[3]) || (x[1] === a && x[3] > x[2]))) aw++; }
+            let aw = 0; for (let r = 0; r < R; r++) { const x = g.at(r); if (x && ((x[0] === a && x[1] === b && x[2] > x[3]) || (x[1] === a && x[0] === b && x[3] > x[2]))) aw++; }
             const k = `${a}-${b}`;
             return (
               <button class={`rowl np-pair ${k === key ? 'on' : ''}`} key={k} onClick={() => { setPick(k); document.getElementById('np-lines')?.scrollIntoView({ behavior: 'smooth' }); }}>
-                <span class="m"><b>{shortName(teams.get(a))} vs {shortName(teams.get(b))}</b><small>{shortName(teams.get(a))} wins {pct(aw / c)} · {american(aw / c)}</small></span>
+                <span class="m"><b>{shortName(teams.get(a))} vs {shortName(teams.get(b))}</b><small>if it happens, {shortName(teams.get(aw / c >= 0.5 ? a : b))} wins {pct(Math.max(aw / c, 1 - aw / c))}</small></span>
                 <span class="v num">{pct(c / R)}<small>happens</small></span>
               </button>
             );
           })}
         </div>
       </Section>
-      <div id="np-lines">
+      <div id="np-lines" class="np-lines">
         {chosen && <LineCard key={key} g={g} d={d} teams={teams} pair={[chosen[0], chosen[1]]} />}
       </div>
       <ParlaySlip s={s} d={d} all={all} />
@@ -192,9 +205,10 @@ export function NextGame({ s, slotKey }: { s: LeagueState; slotKey: string }) {
 }
 
 /** Spread and total for one pairing in one game: a slider over half-point lines and a histogram of outcomes. */
-function LineCard({ g, d, teams, pair }: { g: G; d: Runs; teams: Map<number, Team>; pair?: [number, number] }) {
+function LineCard({ g, d, teams, pair, live }: { g: G; d: Runs; teams: Map<number, Team>; pair?: [number, number]; live?: [number, number] }) {
   const R = d.runs;
   const { legs, toggle } = useLegs();
+  const you = useFollow();
   const [A, B] = pair ?? (() => { const x = g.at(0)!; return [x[0], x[1]] as [number, number]; })();
   // Runs where these two met: A's margin and the total, sorted, in points.
   const { margins, totals, share } = useMemo(() => {
@@ -219,34 +233,48 @@ function LineCard({ g, d, teams, pair }: { g: G; d: Runs; teams: Map<number, Tea
   // A covers L when its margin + L > 0; over when the total > L.
   const pFirst = kind === 'spread' ? above(margins, -L) : above(totals, L);
   const tA = teams.get(A), tB = teams.get(B);
-  const opts: { leg: Leg; label: string; p: number }[] = kind === 'spread'
-    ? [{ leg: { g: g.id, kind, team: A, vs: B, line: L }, label: `${shortName(tA)} ${signed(L)}`, p: pFirst },
-       { leg: { g: g.id, kind, team: B, vs: A, line: -L }, label: `${shortName(tB)} ${signed(-L)}`, p: 1 - pFirst }]
-    : [{ leg: { g: g.id, kind, team: A, vs: B, line: L, side: 'over' }, label: `Over ${L}`, p: pFirst },
-       { leg: { g: g.id, kind, team: A, vs: B, line: L, side: 'under' }, label: `Under ${L}`, p: 1 - pFirst }];
+  const covers = (x: number) => (x > 0 ? `wins, or loses by ${Math.floor(x)} or fewer` : `wins by ${Math.ceil(-x)} or more`);
+  const opts: { leg: Leg; label: string; means: string; p: number }[] = kind === 'spread'
+    ? [{ leg: { g: g.id, kind, team: A, vs: B, line: L }, label: `${shortName(tA)} ${signed(L)}`, means: covers(L), p: pFirst },
+       { leg: { g: g.id, kind, team: B, vs: A, line: -L }, label: `${shortName(tB)} ${signed(-L)}`, means: covers(-L), p: 1 - pFirst }]
+    : [{ leg: { g: g.id, kind, team: A, vs: B, line: L, side: 'over' }, label: `Over ${L}`, means: `${Math.ceil(L)}+ points combined`, p: pFirst },
+       { leg: { g: g.id, kind, team: A, vs: B, line: L, side: 'under' }, label: `Under ${L}`, means: `${Math.floor(L)} or fewer combined`, p: 1 - pFirst }];
+  const winA = above(margins, 0);
   const isIn = (leg: Leg) => legs.some((l) => l.g === leg.g && l.kind === leg.kind && l.line === leg.line && l.side === leg.side && ((l.team === leg.team && l.vs === leg.vs) || (leg.kind === 'total' && l.team === leg.vs && l.vs === leg.team)));
   const fav = medM >= 0 ? tA : tB;
   return (
     <div class="card sp-game">
       <div class="sp-head">
-        <span class="sp-teams"><TeamLogo team={tA} size={26} /><b>{shortName(tA)}</b><span class="muted">vs</span><b>{shortName(tB)}</b><TeamLogo team={tB} size={26} /></span>
-        <a class="muted small" href={g.href}>{g.title} ›</a>
+        <span class="sp-teams"><TeamLogo team={tA} size={26} /><Nm t={tA} you={you} /><span class="muted">vs</span><Nm t={tB} you={you} /><TeamLogo team={tB} size={26} /></span>
+        <div class="seg sp-seg">
+          <button class={kind === 'spread' ? 'on' : ''} onClick={() => { setKind('spread'); setLine(null); }}>Spread</button>
+          <button class={kind === 'total' ? 'on' : ''} onClick={() => { setKind('total'); setLine(null); }}>Total</button>
+        </div>
       </div>
-      <p class="muted small">Typical result: {shortName(fav)} by {Math.abs(medM).toFixed(1)} · total {medT.toFixed(1)}{share < 0.999 ? ` · this matchup happens ${pct(share)}` : ''}</p>
-      <div class="seg sp-seg">
-        <button class={kind === 'spread' ? 'on' : ''} onClick={() => { setKind('spread'); setLine(null); }}>Spread</button>
-        <button class={kind === 'total' ? 'on' : ''} onClick={() => { setKind('total'); setLine(null); }}>Total</button>
-      </div>
+      <p class="muted small sp-sum">
+        {live && <><span class="pill live sm"><span class="dot" />Live</span> {shortName(tA)} {live[0].toFixed(1)}–{live[1].toFixed(1)} · </>}
+        Projected final: {shortName(fav)} by {Math.abs(medM).toFixed(1)}, total {medT.toFixed(1)} · {shortName(winA >= 0.5 ? tA : tB)} wins {pct(Math.max(winA, 1 - winA))}
+        {share < 0.999 ? ` · this matchup happens ${pct(share)}` : ''}
+        {!pair && <> · <a href={g.href}>Game ›</a></>}
+      </p>
       <Hist arr={kind === 'spread' ? margins : totals} cut={kind === 'spread' ? -L : L} />
+      <div class="sp-ends muted small"><span>← {kind === 'spread' ? `${shortName(tB)} covers` : 'Under'}</span><span>{kind === 'spread' ? `${shortName(tA)} covers` : 'Over'} →</span></div>
       <div class="sp-slider">
-        <button onClick={() => setLine(Math.max(lo, L - 1))} aria-label="Lower line">−</button>
-        <input type="range" min={lo} max={Math.max(hi, lo + 1)} step={1} value={L} onInput={(e) => setLine(Number((e.target as HTMLInputElement).value))} aria-label={kind === 'spread' ? 'Spread' : 'Total'} />
-        <button onClick={() => setLine(Math.min(hi, L + 1))} aria-label="Raise line">+</button>
+        {kind === 'spread' ? <>
+          <button onClick={() => setLine(Math.min(hi, L + 1))} aria-label="Move line left">−</button>
+          <input type="range" min={-Math.max(hi, lo + 1)} max={-lo} step={1} value={-L} onInput={(e) => setLine(-Number((e.target as HTMLInputElement).value))} aria-label="Spread" />
+          <button onClick={() => setLine(Math.max(lo, L - 1))} aria-label="Move line right">+</button>
+        </> : <>
+          <button onClick={() => setLine(Math.max(lo, L - 1))} aria-label="Lower total">−</button>
+          <input type="range" min={lo} max={Math.max(hi, lo + 1)} step={1} value={L} onInput={(e) => setLine(Number((e.target as HTMLInputElement).value))} aria-label="Total" />
+          <button onClick={() => setLine(Math.min(hi, L + 1))} aria-label="Raise total">+</button>
+        </>}
       </div>
       <div class="sp-sides">
         {opts.map((o) => (
           <button key={o.label} class={`sp-side ${isIn(o.leg) ? 'on' : ''}`} onClick={() => toggle(o.leg)}>
             <span class="sp-l">{o.label}</span>
+            <span class="sp-m muted">{o.means}</span>
             <span class="sp-p"><b>{pct(o.p)}</b> <span class="muted">{american(o.p)}</span></span>
             <span class="sp-add">{isIn(o.leg) ? '✓ In parlay' : '+ Parlay'}</span>
           </button>
@@ -278,7 +306,7 @@ function ParlayBar({ s, d, all }: { s: LeagueState; d: Runs; all: G[] }) {
   return (
     <a class="wi-sticky" href="#parlay" onClick={(e) => { e.preventDefault(); document.getElementById('parlay')?.scrollIntoView({ behavior: 'smooth' }); }}>
       <span class="wi-sticky-h">Your parlay · {legs.length} pick{legs.length > 1 ? 's' : ''}</span>
-      <b>{pct(p)}</b><span>{american(p)}</span><span class="muted">$10 pays {p > 0 ? `$${(10 / p).toFixed(2)}` : '—'}</span>
+      <b>{pct(p)}</b><span>{american(p)}</span><span class="muted">$10 returns {returns(p)}</span>
       <span class="wi-sticky-more">See ↓</span>
     </a>
   );
@@ -306,9 +334,9 @@ function ParlaySlip({ s, d, all }: { s: LeagueState; d: Runs; all: G[] }) {
           <div class="pl-sum">
             <div><span class="muted small">Chance all hit</span><b>{pct(p)}</b></div>
             <div><span class="muted small">Fair odds</span><b>{american(p)}</b></div>
-            <div><span class="muted small">$10 pays</span><b>{p > 0 ? `$${(10 / p).toFixed(2)}` : '—'}</b></div>
+            <div><span class="muted small">$10 bet returns</span><b>{returns(p)}</b></div>
           </div>
-          {legs.length > 1 && <p class="muted small">If the picks had nothing to do with each other it would be {pct(indep)} ({american(indep)}).</p>}
+          {p > 0 && <p class="muted small">The {returns(p)} includes your $10.{legs.length > 1 && Math.abs(p - indep) >= 0.02 ? ` These picks are linked: priced one by one they'd be ${pct(indep)} (${american(indep)}).` : ''}</p>}
           <button class="more-btn" onClick={clear}>Clear parlay</button>
         </div>
       )}
@@ -331,7 +359,7 @@ function Hist({ arr, cut }: { arr: Float64Array; cut: number }) {
         const mid = lo + (i + 0.5) * bw;
         return <rect key={i} x={(i * W) / B + 0.5} width={W / B - 1} y={Hh - (c / max) * Hh} height={(c / max) * Hh} rx={1.5} fill={mid > cut ? 'var(--text)' : 'var(--g4)'} />;
       })}
-      {cut >= lo && cut <= hi && <line x1={x(cut)} x2={x(cut)} y1={0} y2={Hh + 4} stroke="var(--bad)" stroke-width={2} />}
+      {cut >= lo && cut <= hi && <line x1={x(cut)} x2={x(cut)} y1={0} y2={Hh + 4} stroke="var(--text)" stroke-width={2} stroke-dasharray="3 2" />}
     </svg>
   );
 }
