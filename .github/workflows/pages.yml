@@ -153,7 +153,7 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
-          timeout: 1200000 # 20 min; GitHub Pages deploys can stall for several minutes (Dec 13 incident)
+          timeout: 600000 # the action caps this at 10 min
       # deploy-pages can report success while the site stays frozen (Dec 13, 23:26-00:16 UTC), so check that the
       # live data really is this build's. Fails the run (red in Actions) instead of hiding a freeze behind green.
       - name: Check the live site has this build's data
