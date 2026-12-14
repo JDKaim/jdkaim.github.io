@@ -362,6 +362,7 @@ export const byId = (s: LeagueState) => new Map(s.teams.map((t) => [t.id, t]));
 
 // Share pages (s/<slug>.html) exist for what the build drew a preview card for; data/share.json lists them.
 let shareIndex: Promise<Record<string, string>> | null = null;
+// Always the Pages copy: it lists the share pages that Pages itself is serving.
 const loadShares = () => (shareIndex ??= fetch(`data/share.json?v=${Math.floor(Date.now() / 300_000)}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
 
 /**

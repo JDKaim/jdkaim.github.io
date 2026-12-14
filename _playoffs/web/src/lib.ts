@@ -9,8 +9,24 @@ export const playerHref = (id: number, week?: number) => (week ? `#/player/${id}
 
 const REFRESH_MS = 60_000;
 
+/**
+ * Fresh data is pushed to the repo's live-data branch on every refresh (GitHub's file host allows any site to read
+ * it, cached up to 5 minutes); GitHub Pages carries a copy redeployed about hourly. Each check reads both tiny
+ * meta.json files and uses whichever copy is newer, so a stuck or missing copy never freezes the site.
+ */
+const LIVE = 'https://raw.githubusercontent.com/JDKaim/jdkaim.github.io/live-data/';
+let fromLive = false;
+
 /** A published data file. The query, new every minute, gets past browser and CDN caches. */
-export const dataUrl = (file: string, v: number = Math.floor(Date.now() / REFRESH_MS)) => `data/${file}?v=${v}`;
+export const dataUrl = (file: string, v: number = Math.floor(Date.now() / REFRESH_MS)) => `${fromLive ? LIVE : 'data/'}${file}?v=${v}`;
+
+async function newestMeta(): Promise<number | null> {
+  const read = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null)).then((m) => (Number.isFinite(m?.updatedAt) ? (m.updatedAt as number) : null)).catch(() => null);
+  const v = Math.floor(Date.now() / REFRESH_MS);
+  const [live, pages] = await Promise.all([read(`${LIVE}meta.json?v=${v}`), read(`data/meta.json?v=${v}`)]);
+  fromLive = live != null && (pages == null || live > pages);
+  return fromLive ? live : pages;
+}
 
 /**
  * Checks for new data every minute. The data is republished every few minutes during NFL games and hourly
@@ -28,8 +44,7 @@ export function useLeague() {
     let loaded = 0;
     const load = async () => {
       try {
-        const m = await fetch(dataUrl('meta.json'));
-        const v: number | null = m.ok ? (await m.json()).updatedAt ?? null : null;
+        const v = await newestMeta();
         if (v == null || v !== loaded) {
           const [s, h] = await Promise.all([fetch(dataUrl('state.json', v ?? undefined)), fetch(dataUrl('history.json', v ?? undefined))]);
           if (!s.ok) throw new Error(`HTTP ${s.status}`);

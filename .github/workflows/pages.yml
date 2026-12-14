@@ -29,6 +29,8 @@ concurrency:
 
 env:
   SITE_URL: https://www.jdkaim.com/playoffs
+  # The app reads its data from the live-data branch (see the data job), so a refresh never waits on a Pages deploy.
+  LIVE_URL: https://raw.githubusercontent.com/JDKaim/jdkaim.github.io/live-data
 
 jobs:
   # A light job: most scheduled runs stop here, before the Jekyll image is pulled or anything is built.
@@ -37,6 +39,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       run: ${{ steps.gate.outputs.run }}
+      pages: ${{ steps.gate.outputs.pages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,7 +50,7 @@ jobs:
         id: gate
         env:
           TIMER: ${{ inputs.timer }}
-        run: node _playoffs/scripts/gate.mjs "$SITE_URL"
+        run: node _playoffs/scripts/gate.mjs "$SITE_URL" "$LIVE_URL"
 
   build:
     needs: gate
@@ -101,14 +104,27 @@ jobs:
           path: _playoffs/data
           key: playoffs-data-${{ github.run_id }}
 
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Copy the data for the live-data branch
+        # Share-card images stay on Pages only, with the share pages that use them.
+        run: cp -r _playoffs/dist/web/data live-data && rm -rf live-data/share
 
-      - uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1.0.13
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: live-data
+          key: live-data-${{ github.run_id }}
+
+      # Pages itself is redeployed only for code changes and about hourly (share pages, link previews, fallback data).
+      - if: needs.gate.outputs.pages == 'true'
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - if: needs.gate.outputs.pages == 'true'
+        uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1.0.13
         with:
           source: ./
           destination: ./_site
 
       - name: Add the playoffs app at /playoffs
+        if: needs.gate.outputs.pages == 'true'
         # The Jekyll step runs in a container as root, so _site belongs to root.
         run: sudo cp -r _playoffs/dist/web _site/playoffs
 
@@ -116,12 +132,45 @@ jobs:
         id: stamp
         run: echo "updated=$(node -p "require('./_playoffs/dist/web/data/state.json').updatedAt")" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - if: needs.gate.outputs.pages == 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
 
-  deploy:
+  # Publishes this run's data as the only commit on the live-data branch (force-pushed, so the branch never grows).
+  # Runs no npm code: it only restores the files the build cached and pushes them with git.
+  data:
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: live-data
+          key: live-data-${{ github.run_id }}
+          fail-on-cache-miss: true
+
+      - name: Push to the live-data branch
+        working-directory: live-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          git init -q -b live-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          # Fetch the previous commit so only changed files are uploaded.
+          git fetch -q --depth=1 origin live-data || true
+          git add -A
+          git commit -qm "Live data $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push -qf origin HEAD:live-data
+
+  deploy:
+    needs: [gate, build]
+    if: needs.gate.outputs.pages == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 22
     permissions:
