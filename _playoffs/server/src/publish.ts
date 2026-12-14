@@ -126,7 +126,7 @@ function staticLogos(s: LeagueState) {
 
 const CSP = [
   "default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' https:",
-  "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
+  "connect-src 'self' https://raw.githubusercontent.com", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
 ].join('; ');
 const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
