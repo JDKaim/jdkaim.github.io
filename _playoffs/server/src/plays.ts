@@ -71,8 +71,8 @@ function fgStats(dist: number, good: boolean): Stats {
   return st;
 }
 
-const PA_TIERS: [number, number][] = [[0, 89], [6, 90], [13, 91], [17, 92], [21, 121], [27, 122], [34, 123], [45, 124], [Infinity, 125]];
-const YA_TIERS: [number, number][] = [[99, 128], [199, 129], [299, 130], [349, 131], [399, 132], [449, 133], [499, 134], [549, 135], [Infinity, 136]];
+export const PA_TIERS: [number, number][] = [[0, 89], [6, 90], [13, 91], [17, 92], [21, 121], [27, 122], [34, 123], [45, 124], [Infinity, 125]];
+export const YA_TIERS: [number, number][] = [[99, 128], [199, 129], [299, 130], [349, 131], [399, 132], [449, 133], [499, 134], [549, 135], [Infinity, 136]];
 const tierStat = (tiers: [number, number][], v: number) => tiers.find(([hi]) => (Number.isFinite(v) ? v : 0) <= hi)![1];
 
 /** Yards from the end zone the defense protects, from a drive's yard-line text ("NYG 28") and the offense's abbreviation. */

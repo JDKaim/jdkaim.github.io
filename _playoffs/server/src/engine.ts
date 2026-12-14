@@ -149,7 +149,7 @@ export function compileWeek(plan: WeekPlan): CompiledWeek {
     n,
     base: f64((p) => p.base), rest: f64((p) => p.rest), scale: f64((p) => p.scale), pAvail: f64((p) => p.pAvail),
     table: plan.players.map((p) => Float64Array.from(Z_QUANTILES[p.pos] ?? Z_QUANTILES.WR)),
-    floor: f64((p) => (p.rest > 0 ? p.base + (p.pos === 'D/ST' ? -6 : -2) : -Infinity)),
+    floor: f64((p) => (p.rest > 0 ? p.base + (p.pos === 'D/ST' ? -20 : -2) : -Infinity)),
     groupOf, rowOf,
     groups: plan.groups.map((g) => ({ size: g.idx.length, chol: Float64Array.from(g.chol), e: new Float64Array(g.idx.length), stamp: 0 })),
     teams: Object.entries(plan.teams).map(([id, t]) => ({
@@ -243,7 +243,7 @@ export function drawPlayers(w: CompiledWeek, rng: Rng, idx: ArrayLike<number>, o
 export function playerDraws(p: SimPlayer, n = 4000): Float64Array {
   const out = new Float64Array(n);
   const q = Float64Array.from(Z_QUANTILES[p.pos] ?? Z_QUANTILES.WR);
-  const floor = p.rest > 0 ? p.base + (p.pos === 'D/ST' ? -6 : -2) : -Infinity;
+  const floor = p.rest > 0 ? p.base + (p.pos === 'D/ST' ? -20 : -2) : -Infinity;
   for (let k = 0; k < n; k++) {
     if (p.scale <= 0) { out[k] = p.base + p.rest; continue; }
     const v = p.base + p.rest + p.scale * quantile(q, (k + 0.5) / n);

@@ -2,6 +2,7 @@
 import { availability, pairCorr } from './calib.js';
 import { cholesky, fillInId, fits, type SimPlayer, type Slot, type TeamWeekPlan, type WeekPlan, LINEUP } from './engine.js';
 import { POS, playerLine, type Ctx } from './model.js';
+import { expectedTierPoints, tierPart, TIER_IDS } from './dst.js';
 import type { SeasonInfo } from './season.js';
 
 const SLOT_OF: Record<number, Slot> = { 0: 'QB', 2: 'RB', 4: 'WR', 6: 'TE', 16: 'D/ST', 17: 'K', 23: 'FLEX' };
@@ -147,12 +148,25 @@ export function buildWeekPlan(o: PlanOptions): WeekPlan {
             if (own != null && opp != null) script = scriptFactor(pos, own - opp, frac);
           }
           rest = frac * proj * usage * script;
+          if (pos === 'D/ST' && line.game.state === 'live' && ctx.dstScore) {
+            // Bank only real defensive plays; the points/yards-allowed tiers count at their expected final value.
+            const now = statFor(p, 0, sp), pj = statFor(p, 1, sp);
+            const value = (id: number) => ctx.dstScore!({ [id]: 1 });
+            const tierNow = TIER_IDS.reduce((t, id) => t + (now?.stats?.[id] ?? 0) * value(id), 0);
+            const espnProj = pj?.appliedTotal ?? 0;
+            const projTier = tierPart(pj?.appliedStats);
+            const bankedShare = espnProj > 0 ? Math.max(0, espnProj - projTier) / espnProj : 0.7;
+            const oppPts = (oppId != null ? lines?.get(oppId) : undefined) ?? pj?.stats?.[120] ?? 21;
+            const oppYds = pj?.stats?.[127] ?? 330;
+            const tierEnd = expectedTierPoints(now?.stats?.[120] ?? 0, now?.stats?.[127] ?? 0, frac, oppPts, oppYds, value);
+            rest = frac * proj * bankedShare * script + (tierEnd - tierNow);
+          }
           pAvail = 1;
         }
       }
       if (o.fixedLineups) pAvail = 1;
       const i = players.length;
-      players.push({ id: p.id, pos, name: p.fullName, team: teamId, nfl: pt?.abbrev ?? 'FA', base, rest, scale: rest > 0 ? Math.sqrt(Math.max(proj * usage * script, 1)) * k * Math.sqrt(frac) : 0, pAvail,
+      players.push({ id: p.id, pos, name: p.fullName, team: teamId, nfl: pt?.abbrev ?? 'FA', base, rest, scale: rest > 0 || (pos === 'D/ST' && frac > 0) ? Math.sqrt(Math.max(proj * usage * script, 1)) * k * Math.sqrt(frac) : 0, pAvail,
         proj, frac, espn: weekProj ?? undefined, adj: { line: lineF, form, usage, script }, status: p.injuryStatus ?? undefined, starter: isStarter, slot: SLOT_OF[e.lineupSlotId], opp: oppId != null ? ctx.pro.get(oppId)?.abbrev : undefined });
       meta.push({ team: teamId, nflGame: game?.id ?? null, proTeam: p.proTeamId });
 

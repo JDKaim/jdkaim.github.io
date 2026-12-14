@@ -72,16 +72,21 @@ function swings(prev: LeagueState | null, s: LeagueState): SwingEvent[] {
     if (before?.homeWinProb == null) continue;
     const delta = m.homeWinProb - before.homeWinProb;
     if (Math.abs(delta) < 0.05) continue;
-    let best: SwingEvent | null = null;
+    let best: SwingEvent | null = null, bestMag = 0;
     for (const teamId of [m.homeId, m.awayId]) {
       const now = m.boxes?.[teamId]?.at(-1);
       const then = before.boxes?.[teamId]?.find((b) => b.scoringPeriod === now?.scoringPeriod);
       if (!now || !then) continue;
       for (const p of now.starters) {
-        const added = p.points - (then.starters.find((q) => q.id === p.id)?.points ?? 0);
+        const prevP = then.starters.find((q) => q.id === p.id);
+        const added = p.points - (prevP?.points ?? 0);
+        // A D/ST's points-allowed tier moves with every opponent score, so judge it by the change in its expected
+        // final (what the sim used), not by ESPN's running total.
+        const moved = p.pos === 'D/ST' && p.oursLive != null && prevP?.oursLive != null ? p.oursLive - prevP.oursLive : added;
         // Credit the player whose points moved the needle in the direction of the swing.
-        const helps = (teamId === m.homeId ? 1 : -1) * Math.sign(delta) * added;
-        if (helps > 0 && (!best || Math.abs(added) > Math.abs(best.points))) {
+        const helps = (teamId === m.homeId ? 1 : -1) * Math.sign(delta) * moved;
+        if (helps > 0 && (!best || Math.abs(moved) > bestMag)) {
+          bestMag = Math.abs(moved);
           best = { t: s.updatedAt, matchupId: m.id, wp: m.homeWinProb, delta, playerId: p.id, name: p.name, points: Math.round(added * 10) / 10, teamId };
         }
       }

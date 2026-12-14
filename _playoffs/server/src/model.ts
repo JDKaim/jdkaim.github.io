@@ -114,6 +114,8 @@ export interface Ctx {
   now: number;
   /** Sportsbook implied points per NFL team, by scoring period (empty until lines are posted). */
   lines?: Map<number, Map<number, number>>;
+  /** The league's D/ST scoring (slot 16), for pricing the points-allowed and yards-allowed tiers. */
+  dstScore?: (st: Record<number, number>) => number;
 }
 
 function gameFor(ctx: Ctx, proTeamId: number, sp: number) {

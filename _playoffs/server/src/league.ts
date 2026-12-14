@@ -143,7 +143,7 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     const m = store.lines.get(sp)?.map;
     if (m?.size) lines.set(sp, m);
   }
-  const ctx: Ctx = { season: cfg.season, pro, live, now: Date.now(), lines };
+  const ctx: Ctx = { season: cfg.season, pro, live, now: Date.now(), lines, dstScore: makeScorer(league.settings.scoringSettings?.scoringItems ?? [], 16) };
   const teams = parseTeams(league);
   const rosterRaw = await fetchRosters(cfg, Math.min(csp, finalSp));
   const rosterEntries = new Map<number, any[]>(rosterRaw.teams.map((t: any) => [t.id, t.roster?.entries ?? []]));
