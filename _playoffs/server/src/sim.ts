@@ -25,6 +25,8 @@ export type SimOutput = SimResult & {
   meanScores: Record<string, number>;
   /** One packed word per run for the what-if page: bits 0-11 = team i won this week, 12-23 = won next week, 24-27 = champion, 28-31 = Toilet Bowl loser. */
   scenario: { ids: number[]; period: number; runs: Uint32Array; toilet: Uint8Array } | null;
+  /** Each team's total for the current matchup period in the first `runs` runs (tenths of a point, team-major per run), for the spreads page. */
+  spreads: { ids: number[]; period: number; runs: number; scores: Int16Array } | null;
 };
 
 type Round = 'qf' | 'sf' | 'final' | 'third' | 'fifth' | 'ladder1' | 'ladder2' | 'toilet';
@@ -93,6 +95,10 @@ export function simulate(plan: SimPlan): SimOutput {
   const winBoom = new Float64Array(np * n), winBust = new Float64Array(np * n);
   const wonNow = new Uint8Array(n), playsNow = new Uint8Array(n);
   const oppNow = new Int16Array(n).fill(-1); // this week's opponent, by team index
+  // Joint per-run scores for this matchup period (a subsample; runs are independent), so spreads, totals and parlays
+  // that mix games keep the correlations between them (shared NFL games, lineups).
+  const spreadRuns = Math.min(runs, 4000);
+  const spreadTab = allMps.includes(plan.currentPeriod) ? new Int16Array(spreadRuns * n) : null;
   const scenarioOk = n <= 12;
   const scenarioRuns = scenarioOk ? new Uint32Array(runs) : null;
   // The two Toilet Bowl teams per run (low nibble, high nibble), so the what-if page can settle tiebreakers.
@@ -108,6 +114,10 @@ export function simulate(plan: SimPlan): SimOutput {
         for (const sp of sps) s += weekScores.get(sp)!.get(ids[i]) ?? 0;
         tab[i] = s;
       }
+    }
+    if (spreadTab && r < spreadRuns) {
+      const tab = scoreTab.get(plan.currentPeriod)!;
+      for (let i = 0; i < n; i++) spreadTab[r * n + i] = Math.max(-32000, Math.min(32000, Math.round(tab[i] * 10)));
     }
     const score = (id: number, mp: number) => scoreTab.get(mp)![idx.get(id)!];
     const games: { round: Round; p: number; a: number; b: number; aWon: boolean }[] = [];
@@ -348,5 +358,6 @@ export function simulate(plan: SimPlan): SimOutput {
 
   const meanScores: Record<string, number> = {};
   for (const [k, v] of meanAcc) meanScores[k] = Math.round((v / runs) * 100) / 100;
-  return { runs, ms: Date.now() - t0, teams: odds, pairings, rooting, players, meanScores, scenario: scenarioRuns ? { ids, period: plan.currentPeriod, runs: scenarioRuns, toilet: scenarioToilet! } : null };
+  return { runs, ms: Date.now() - t0, teams: odds, pairings, rooting, players, meanScores, scenario: scenarioRuns ? { ids, period: plan.currentPeriod, runs: scenarioRuns, toilet: scenarioToilet! } : null,
+    spreads: spreadTab ? { ids, period: plan.currentPeriod, runs: spreadRuns, scores: spreadTab } : null };
 }

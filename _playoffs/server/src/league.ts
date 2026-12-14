@@ -19,6 +19,8 @@ export interface Store {
   season?: { at: number; info: SeasonInfo };
   /** Packed per-run outcomes for the what-if page (see SimOutput.scenario). */
   scenario?: { ids: number[]; period: number; data: string; toilet: string } | null;
+  /** Joint simulated scores for this matchup period (see SimOutput.spreads), base64 Int16 tenths. */
+  spreads?: { ids: number[]; period: number; runs: number; data: string } | null;
   /** Player outlooks for every scoring period still to play (the player pages). */
   outlook?: PlayerOutlook[];
   /** This week's plays by rostered player id (the player pages' game view). */
@@ -233,11 +235,12 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     (posted[m.matchupPeriodId] ??= []).push({ bracket: m.playoffTierType ?? '', a: m.home.teamId, b: m.away.teamId });
   }
 
-  const { meanScores, scenario, ...sim } = await runSimulation({
+  const { meanScores, scenario, spreads, ...sim } = await runSimulation({
     teams, periods, currentPeriod: cmp, mpWeeks, posted, regular, fixed, weeks,
     runs: Number(process.env.SIM_RUNS ?? 60000), seed: 20261209,
   });
   store.scenario = scenario ? { ids: scenario.ids, period: scenario.period, data: Buffer.from(scenario.runs.buffer, scenario.runs.byteOffset, scenario.runs.byteLength).toString('base64'), toilet: Buffer.from(scenario.toilet.buffer, scenario.toilet.byteOffset, scenario.toilet.byteLength).toString('base64') } : null;
+  store.spreads = spreads ? { ids: spreads.ids, period: spreads.period, runs: spreads.runs, data: Buffer.from(spreads.scores.buffer, spreads.scores.byteOffset, spreads.scores.byteLength).toString('base64') } : null;
   const ROUNDS_BY_MP: Record<number, string[]> = {
     [periods.qf]: ['qf', 'ladder1'], [periods.sf]: ['sf', 'fifth', 'ladder2'], [periods.final]: ['final', 'third', 'toilet'],
   };

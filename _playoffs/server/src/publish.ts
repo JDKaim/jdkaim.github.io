@@ -312,6 +312,7 @@ async function main() {
   writeFileSync(join(DATA_OUT, 'state.json'), JSON.stringify(s));
   writeFileSync(join(DATA_OUT, 'history.json'), JSON.stringify(history));
   writeFileSync(join(DATA_OUT, 'scenarios.json'), JSON.stringify(store.scenario ?? null));
+  writeFileSync(join(DATA_OUT, 'spreads.json'), JSON.stringify(store.spreads ?? null));
   // This week's plays for the player pages' game view.
   if (store.plays) writeFileSync(join(DATA_OUT, `plays-${store.plays.sp}.json`), JSON.stringify(store.plays.byPlayer));
   if (store.plays) writeFileSync(join(DATA_OUT, `defense-${store.plays.sp}.json`), JSON.stringify(store.plays.defense));
