@@ -11,13 +11,13 @@ import type { GamePlay } from '../../../server/src/types';
 
 interface Replay { week: number; windows: [number, number][]; points: { t: number; games: Record<string, number> }[]; events: SwingEvent[] }
 const replays = new Map<number, Promise<Replay | null>>();
-/** Weeks 1-13 predate the live tracker: their win odds were replayed once from NFL play-by-play (web/public/wp). */
+/** Weeks 1-14 (14 redone after the D/ST fix); 1-13 predate the live tracker: their win odds were replayed once from NFL play-by-play (web/public/wp). */
 function useReplay(week: number | undefined) {
   const [r, setR] = useState<Replay | null>(null);
   useEffect(() => {
     setR(null);
-    if (week == null || !Number.isInteger(week) || week < 1 || week > 13) return;
-    if (!replays.has(week)) replays.set(week, fetch(`wp/week-${week}.json?v=5`).then((x) => (x.ok ? x.json() : null)).catch(() => null).then((x) => { if (!x) replays.delete(week); return x; }));
+    if (week == null || !Number.isInteger(week) || week < 1 || week > 14) return;
+    if (!replays.has(week)) replays.set(week, fetch(`wp/week-${week}.json?v=6`).then((x) => (x.ok ? x.json() : null)).catch(() => null).then((x) => { if (!x) replays.delete(week); return x; }));
     let alive = true;
     replays.get(week)!.then((x) => alive && setR(x && x.week === week && Array.isArray(x.points) && Array.isArray(x.events) ? x : null));
     return () => { alive = false; };
@@ -59,7 +59,8 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
   const boxB = boxesB.find((x) => x.scoringPeriod === sp);
 
   const live = history.filter((h) => h.games[m.id] != null).map((h) => ({ t: h.t, v: h.games[m.id] }));
-  const replayed = live.length < 2 && !!replay;
+  // Week 14 was replayed after the D/ST fix; its live history used the old model.
+  const replayed = !!replay && (replay.week === 14 || live.length < 2);
   const wp = replayed ? replay!.points.filter((h) => h.games[m.id] != null).map((h) => ({ t: h.t, v: h.games[m.id] })) : live;
   // The biggest swings (at most 8), numbered in time order.
   const swings = (replayed ? replay!.events : history.flatMap((h) => h.events ?? [])).filter((e) => e.matchupId === m.id)
