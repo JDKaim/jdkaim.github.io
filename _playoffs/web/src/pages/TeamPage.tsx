@@ -11,6 +11,10 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
   const playoff = t.seed <= 6;
   const games = s.matchups.filter((m) => m.homeId === id || m.awayId === id).sort((a, b) => b.matchupPeriod - a.matchupPeriod);
   const reg = s.regularSeason.filter((g) => g.homeId === id || g.awayId === id).sort((a, b) => a.week - b.week);
+  // Playoff-era games that are real (not "winner of" guesses), played or this week's.
+  const post = s.matchups.filter((m) => !m.isEstimated && m.awayId != null && (m.homeId === id || m.awayId === id) && m.matchupPeriod <= s.currentMatchupPeriod)
+    .sort((a, b) => a.matchupPeriod - b.matchupPeriod);
+  const bye = playoff && t.seed <= 2 && s.currentMatchupPeriod > 14;
   const you = useFollow();
   const cur = currentMatchupOf(s, id);
   const box = cur?.boxes?.[id]?.at(-1);
@@ -29,7 +33,7 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
         <div>
           <span class="eyebrow">#{t.seed} seed · {playoff ? 'Playoffs' : 'Consolation ladder'}</span>
           <div class="share-head"><h1>{t.name}</h1><ShareButton slug={`team-${t.id}`} /></div>
-          <p class="muted">{t.wins}-{t.losses}{t.ties ? `-${t.ties}` : ''} · {pts(t.pointsFor)} points scored · {pts(t.pointsAgainst)} against</p>
+          <p class="muted">{t.wins}-{t.losses}{t.ties ? `-${t.ties}` : ''} overall · {pts(t.pointsFor)} points scored · {pts(t.pointsAgainst)} against{t.regular && t.regular.wins + t.regular.losses !== t.wins + t.losses ? ` · ${t.regular.wins}-${t.regular.losses} regular season` : ''}</p>
           <button class={`star-btn ${id === you ? 'on' : ''}`} onClick={() => setFollow(id === you ? null : id)}>{id === you ? '★ Following' : '☆ Follow this team'}</button>
         </div>
       </div>
@@ -79,6 +83,31 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
       <Section title={series[0].name + ' over time'}>
         <LineChart series={series} yMax={Math.min(1, Math.ceil((Math.max(0.05, ...series[0].points.map((p) => p.v)) + 0.05) * 10) / 10)} windows={s.gameWindows} />
       </Section>
+
+      {post.length > 0 && (
+        <Section title={playoff ? 'Playoff results' : 'Consolation results'}>
+          <div class="results-strip">
+            {bye && <span class="res bye"><span class="res-wk">W14</span><span class="res-wl">Bye</span><span class="muted small">top-2 seed</span></span>}
+            {post.map((m) => {
+              const home = m.homeId === id;
+              const mine = home ? m.homePoints : m.awayPoints;
+              const theirs = home ? m.awayPoints : m.homePoints;
+              const opp = m.awayId == null ? undefined : teams.get(home ? m.awayId : m.homeId);
+              const live = m.status !== 'final';
+              const w = m.winnerId === id;
+              return (
+                <a class={`res ${live ? '' : w ? 'w' : 'l'}`} key={m.id} href={`#/game/${m.id}`} title={`${m.label}: ${pts(mine)}-${pts(theirs)} vs ${opp?.name ?? ''}`}>
+                  <span class="res-wk">{m.label.replace('Quarterfinal', 'QF').replace('Semifinal', 'SF').replace('Championship', 'Final').replace('Consolation', 'Ladder')}</span>
+                  <TeamLogo team={opp} size={28} />
+                  <span class="res-wl">{live ? (m.status === 'live' ? 'Live' : `W${m.matchupPeriod}`) : w ? 'W' : 'L'}</span>
+                  <span class="res-score">{m.status === 'upcoming' ? '—' : pts(mine)}</span>
+                  <span class="muted small">{m.status === 'upcoming' ? '' : pts(theirs)}</span>
+                </a>
+              );
+            })}
+          </div>
+        </Section>
+      )}
 
       <Section title="Regular season results">
         <div class="results-strip">

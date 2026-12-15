@@ -172,6 +172,19 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     else { regular[g.homeId].wins += 0.5; regular[g.awayId].wins += 0.5; }
   }
 
+  // ESPN's record stops at the regular season. Count finished playoff and ladder games too (byes don't count), since
+  // the Toilet Bowl goes by the full record.
+  for (const t of teams) t.regular = { wins: t.wins, losses: t.losses, ties: t.ties, pointsFor: t.pointsFor };
+  const byId = new Map(teams.map((t) => [t.id, t]));
+  for (const m of schedule) {
+    if (m.matchupPeriodId < FIRST_PLAYOFF_PERIOD || !m.away || !['HOME', 'AWAY', 'TIE'].includes(m.winner)) continue;
+    const h = byId.get(m.home.teamId), a = byId.get(m.away.teamId);
+    if (!h || !a) continue;
+    const hp = m.home.totalPoints ?? 0, ap = m.away.totalPoints ?? 0;
+    h.pointsFor += hp; h.pointsAgainst += ap; a.pointsFor += ap; a.pointsAgainst += hp;
+    if (m.winner === 'HOME') { h.wins++; a.losses++; } else if (m.winner === 'AWAY') { a.wins++; h.losses++; } else { h.ties++; a.ties++; }
+  }
+
   // Box scores for every playoff-era scoring period that has started.
   const boxes = new Map<string, TeamBox>(); // `${teamId}:${sp}`
   for (let mp = FIRST_PLAYOFF_PERIOD; mp <= cmp; mp++) {

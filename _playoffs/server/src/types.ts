@@ -14,6 +14,8 @@ export interface Team {
   ties: number;
   pointsFor: number;
   pointsAgainst: number;
+  /** Regular season only (ESPN's record); wins/losses/points above also count finished playoff and ladder games. */
+  regular?: { wins: number; losses: number; ties: number; pointsFor: number };
 }
 
 export interface PlayerLine {
