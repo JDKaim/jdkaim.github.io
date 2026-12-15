@@ -14,7 +14,6 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
   // Playoff-era games that are real (not "winner of" guesses), played or this week's.
   const post = s.matchups.filter((m) => !m.isEstimated && m.awayId != null && (m.homeId === id || m.awayId === id) && m.matchupPeriod <= s.currentMatchupPeriod)
     .sort((a, b) => a.matchupPeriod - b.matchupPeriod);
-  const bye = playoff && t.seed <= 2 && s.currentMatchupPeriod > 14;
   const you = useFollow();
   const cur = currentMatchupOf(s, id);
   const box = cur?.boxes?.[id]?.at(-1);
@@ -84,10 +83,10 @@ export function TeamPage({ s, history, id }: { s: LeagueState; history: HistoryP
         <LineChart series={series} yMax={Math.min(1, Math.ceil((Math.max(0.05, ...series[0].points.map((p) => p.v)) + 0.05) * 10) / 10)} windows={s.gameWindows} />
       </Section>
 
-      {post.length > 0 && (
+      {(post.length > 0 || t.byes) && (
         <Section title={playoff ? 'Playoff results' : 'Consolation results'}>
           <div class="results-strip">
-            {bye && <span class="res bye"><span class="res-wk">W14</span><span class="res-wl">Bye</span><span class="muted small">top-2 seed</span></span>}
+            {Object.entries(t.byes ?? {}).map(([wk, p]) => <a class="res bye" key={`bye${wk}`} href={`#/week/${wk}`} title={`Week ${wk}: bye, scored ${pts(p)}`}><span class="res-wk">W{wk}</span><span class="res-wl">Bye</span><span class="res-score">{pts(p)}</span><span class="muted small">scored</span></a>)}
             {post.map((m) => {
               const home = m.homeId === id;
               const mine = home ? m.homePoints : m.awayPoints;

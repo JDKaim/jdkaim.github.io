@@ -16,6 +16,8 @@ export interface Team {
   pointsAgainst: number;
   /** Regular season only (ESPN's record); wins/losses/points above also count finished playoff and ladder games. */
   regular?: { wins: number; losses: number; ties: number; pointsFor: number };
+  /** Points scored in finished bye weeks (counted in pointsFor, no win or loss), by matchup period. */
+  byes?: Record<number, number>;
 }
 
 export interface PlayerLine {

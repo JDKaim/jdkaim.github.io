@@ -172,11 +172,17 @@ export async function buildState(cfg: EspnConfig, store: Store): Promise<LeagueS
     else { regular[g.homeId].wins += 0.5; regular[g.awayId].wins += 0.5; }
   }
 
-  // ESPN's record stops at the regular season. Count finished playoff and ladder games too (byes don't count), since
+  // ESPN's record stops at the regular season. Count finished playoff and ladder games too (byes add points only), since
   // the Toilet Bowl goes by the full record.
   for (const t of teams) t.regular = { wins: t.wins, losses: t.losses, ties: t.ties, pointsFor: t.pointsFor };
   const byId = new Map(teams.map((t) => [t.id, t]));
   for (const m of schedule) {
+    // A bye still scores: its points count toward points for once the week is over.
+    if (m.matchupPeriodId >= FIRST_PLAYOFF_PERIOD && !m.away && m.matchupPeriodId < cmp) {
+      const h = byId.get(m.home.teamId);
+      if (h) { const p = m.home.totalPoints ?? 0; h.pointsFor += p; (h.byes ??= {})[m.matchupPeriodId] = p; }
+      continue;
+    }
     if (m.matchupPeriodId < FIRST_PLAYOFF_PERIOD || !m.away || !['HOME', 'AWAY', 'TIE'].includes(m.winner)) continue;
     const h = byId.get(m.home.teamId), a = byId.get(m.away.teamId);
     if (!h || !a) continue;
