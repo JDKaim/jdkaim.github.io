@@ -43,7 +43,7 @@ function GameBody({ s, history, m, past }: { s: LeagueState; history: HistoryPoi
   const [tab, setTab] = useState<number | null>(null);
   const you = useFollow();
   const [rootPick, setRootFor] = useState<number | null>(null);
-  const replay = useReplay(past?.week);
+  const replay = useReplay(past?.week ?? (m.matchupPeriod === 14 && m.status === 'final' ? 14 : undefined));
   if (m.awayId == null) return <p class="muted">Game not found. <a href="#/">Back home</a></p>;
   const nflFor = (p: PlayerLine, sp: number) => (past ? null : nflGameFor(s, p, sp));
   const wk = past?.week;
